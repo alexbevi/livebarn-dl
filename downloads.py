@@ -7,7 +7,6 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 
 from export import block_streams, media_tool, probe_block
 from hls import clip_playlist, trusted
-from playback import download_menu
 from recordings import BLOCK_MS
 
 
@@ -28,7 +27,6 @@ class BlockDownloads(QObject):
         self.transfer.readyReadStandardOutput.connect(self.progress)
         self.transfer.finished.connect(self.received)
         self.transfer.errorOccurred.connect(self.transfer_error)
-        self.waiting = False
         self.probe = QProcess(self)
         self.probe.finished.connect(self.checked)
         self.probe.errorOccurred.connect(self.probe_error)
@@ -90,9 +88,10 @@ class BlockDownloads(QObject):
         self.browser.set_recording(choice)
 
     def player_ready(self, url):
-        if not self.active or self.paused or self.waiting or self.request:
+        if not self.active or self.paused or self.request:
             return
-        if self.probe.state() != QProcess.NotRunning:
+        if (self.probe.state() != QProcess.NotRunning
+                or self.transfer.state() != QProcess.NotRunning):
             return
         if self.index == len(self.queue):
             return
@@ -100,22 +99,10 @@ class BlockDownloads(QObject):
         if self.browser.recording is not choice:
             self.fail("Recording changed. Retry the selection.")
             return
-        self.waiting = True
-        self.status.emit(f"{self.label} · Checking download access…")
-
-        def selected(result):
-            if not self.waiting or self.browser.recording is not choice:
-                return
-            if result == "available" and trusted(url.toString()):
-                self.waiting = False
-                self.fetch(url)
-            elif result == "premium":
-                self.fail("LiveBarn requires Premium for full blocks.")
-            else:
-                self.fail("Full block unavailable for this camera.")
-
-        download_menu(self.browser.view, choice, selected,
-                      active=lambda: self.waiting and self.browser.recording is choice)
+        if not self.browser.authenticated or not trusted(url.toString()):
+            self.fail("An authenticated LiveBarn playlist is required.")
+            return
+        self.fetch(url)
 
     def fetch(self, url):
         self.status.emit(f"{self.label} · Loading playlist…")
@@ -129,7 +116,11 @@ class BlockDownloads(QObject):
         if reply is not self.request:
             return
         self.request = None
-        if reply.attribute(QNetworkRequest.HttpStatusCodeAttribute) != 200:
+        status = reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
+        if status in (401, 403):
+            self.fail(f"LiveBarn denied playlist access (HTTP {status}).")
+            return
+        if status != 200:
             self.pause("Playlist unavailable. Reload the block and retry.")
             return
         base = self.index * BLOCK_MS
@@ -215,7 +206,6 @@ class BlockDownloads(QObject):
     def stop_request(self):
         self.timeout.stop()
         self.browser.playback.stop()
-        self.waiting = False
         if self.request:
             reply, self.request = self.request, None
             reply.abort()

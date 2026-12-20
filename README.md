@@ -24,6 +24,6 @@ Rinkcut checks your saved session with LiveBarn on startup. If it has expired, s
 
 On LiveBarn’s single-stream prompt, Rinkcut stops the other stream once to resume here.
 
-Mark both ends and choose **Export MP4**. For each block, Rinkcut checks that LiveBarn enables 30-minute downloads and fetches only the playlist chunks touching your selection, then trims and joins them locally. This supports completed, unencrypted MPEG-TS playlists. **Save current block** uses LiveBarn’s own file download. **Retry block** keeps completed blocks for the current export. Cancelling removes the temporary files. Chunk export has been verified with local HLS recordings. The test account showed Premium only.
+Mark both ends and choose **Export MP4**. For each block, Rinkcut fetches only the playlist chunks touching your selection, then trims and joins them locally. This supports completed, unencrypted MPEG-TS playlists. **Retry block** keeps completed blocks for the current export. Cancelling removes the temporary files. Chunk export has been verified with local HLS recordings.
 
 To build a local desktop bundle, install `pyinstaller==6.22.3` in the same environment and run `python package.py`. The app in `dist` uses installed FFmpeg tools and reads optional credentials from `~/.config/rinkcut/config.toml`.
