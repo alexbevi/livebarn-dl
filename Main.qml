@@ -34,12 +34,14 @@ ApplicationWindow {
     property var online: null
     signal blockRequested(int index, string camera)
     property string previewStatus: ""
+    property string loadedCamera: ""
     property var incomplete: ({})
     readonly property bool partialBlock: !!online && !!incomplete[camera + block]
     signal releaseStream()
     function leavePreview() {
         if (online) releaseStream()
         online = null
+        loadedCamera = ""
         previewStatus = ""
         incomplete = ({})
     }
@@ -47,6 +49,7 @@ ApplicationWindow {
         preview = false
         incomplete = ({})
         player.stop()
+        loadedCamera = ""
         block = 0
         startMs = 0
         endMs = -1
@@ -58,6 +61,7 @@ ApplicationWindow {
     function openPreview(file) {
         if (!online) return
         previewStatus = ""
+        loadedCamera = camera
         player.source = file
         player.play()
     }
@@ -124,10 +128,20 @@ ApplicationWindow {
     }
     function openBlock(index, seek = 0, continueRange = false) {
         preview = false
-        pendingSeek = seek
+        if (online && block === index && loadedCamera === camera && player.seekable
+                && player.error === MediaPlayer.NoError && !partialBlock) {
+            player.position = seek
+            preview = continueRange
+            player.play()
+            return
+        }
+        pendingSeek = -1
+        player.stop()
         block = index
         if (online) {
+            loadedCamera = ""
             player.source = ""
+            pendingSeek = seek
             preview = continueRange
             previewStatus = "Connecting to LiveBarn…"
             blockRequested(index, camera)
@@ -138,6 +152,7 @@ ApplicationWindow {
             pendingSeek = -1
             player.position = seek
         } else {
+            pendingSeek = seek
             player.source = next
         }
         preview = continueRange
