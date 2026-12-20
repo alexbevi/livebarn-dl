@@ -19,13 +19,17 @@ def media_tool(name):
     return shutil.which(name, path=paths) or name
 
 
-def playlist(paths):
+def playlist(paths, start):
     lines = []
     for path in paths:
         if "\n" in str(path) or "\r" in str(path):
             raise ValueError("Rename the folder to remove line breaks.")
         escaped = path.as_posix().replace("'", "'\\''")
-        lines.append(f"file '{escaped}'\nduration 1800\n")
+        lines.append(f"file '{escaped}'\n")
+        if start:
+            lines.append(f"inpoint {start / 1000}\n")
+        lines.append(f"duration {(BLOCK_MS - start) / 1000}\n")
+        start = 0
     return "".join(lines)
 
 
@@ -127,16 +131,16 @@ class Export(QObject):
                 "-v", "error", "-show_entries", f"stream={fields}:format=duration",
                 "-of", "json", str(self.pending[-1])])
             return
-        if self.parts and any(streams != self.parts[0][1] for _, streams in self.parts):
+        if self.parts and self.precise:
             source = normalized_inputs(self.parts, self.start, self.length)
         else:
-            source = ["-ss", str(self.start / 1000)]
+            source = []
             if len(self.paths) == 1:
-                source.extend(["-i", str(self.paths[0])])
+                source.extend(["-ss", str(self.start / 1000), "-i", str(self.paths[0])])
             else:
                 manifest = self.partial.with_suffix(".ffconcat")
                 try:
-                    manifest.write_text(playlist(self.paths), encoding="utf8")
+                    manifest.write_text(playlist(self.paths, self.start), encoding="utf8")
                 except (OSError, ValueError):
                     self.finish("Cannot prepare the recording list.")
                     return
