@@ -74,17 +74,18 @@ class BlockDownloads(QObject):
     def next_block(self):
         if not self.active:
             return
+        self.exporter.progress.emit(-1)
         index = self.index
         if index == len(self.queue):
             self.timeout.stop()
-            self.status.emit("Checking recordings and exporting MP4…")
+            self.status.emit("Joining blocks and writing MP4…")
             self.exporter.run(self.paths, self.target, self.offset, self.stop_ms - self.start_ms,
                               self.precise, durations=self.durations)
             return
         # A retry must ignore callbacks from the previous page for this same interval.
         choice = self.queue[index] = self.queue[index].copy()
         self.label = f"{choice['time']} {choice['camera']} · Block {index + 1} of {len(self.queue)}"
-        self.status.emit(self.label)
+        self.status.emit(f"{self.label} · Opening recording…")
         self.timeout.start(60000)
         self.browser.set_recording(choice)
 
@@ -100,6 +101,7 @@ class BlockDownloads(QObject):
             self.fail("Recording changed. Retry the selection.")
             return
         self.waiting = True
+        self.status.emit(f"{self.label} · Checking download access…")
 
         def selected(result):
             if not self.waiting or self.browser.recording is not choice:
@@ -116,6 +118,7 @@ class BlockDownloads(QObject):
                       active=lambda: self.waiting and self.browser.recording is choice)
 
     def fetch(self, url):
+        self.status.emit(f"{self.label} · Loading playlist…")
         request = QNetworkRequest(url)
         request.setAttribute(QNetworkRequest.RedirectPolicyAttribute, QNetworkRequest.ManualRedirectPolicy)
         reply = self.request = self.network.get(request)
@@ -140,6 +143,7 @@ class BlockDownloads(QObject):
         if not self.index:
             self.offset = offset
         self.pending = Path(self.temp.name) / f"{self.index}.mp4"
+        self.status.emit(f"{self.label} · Downloading chunks")
         self.transfer.start(media_tool("ffmpeg"), [
             "-v", "error", "-xerror", "-nostdin", "-y", "-progress", "pipe:1",
             "-protocol_whitelist", "pipe,https,tls,tcp", "-f", "hls", "-i", "pipe:0",
@@ -155,7 +159,7 @@ class BlockDownloads(QObject):
                 if value.isdigit():
                     self.timeout.start(60000)
                     percent = min(100, int(value) // (10 * self.duration))
-                    self.status.emit(f"{self.label} · Downloading chunks {percent}%")
+                    self.exporter.progress.emit(percent / 100)
 
     def transfer_error(self, error):
         if error == QProcess.FailedToStart:
@@ -168,6 +172,7 @@ class BlockDownloads(QObject):
             self.pause("Chunk download interrupted.")
             return
         self.timeout.stop()
+        self.exporter.progress.emit(-1)
         self.status.emit(f"{self.label} · Checking video…")
         probe_block(self.probe, self.pending)
 

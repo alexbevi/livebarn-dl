@@ -364,7 +364,8 @@ ApplicationWindow {
             Label {
                 Layout.preferredWidth: 440
                 wrapMode: Text.Wrap
-                text: root.exportError || root.jobStatus
+                text: root.exportError || (root.jobStatus + (root.progress >= 0 && !root.canRetry
+                    ? "   " + Math.round(root.progress * 100) + "%" : ""))
             }
             Label {
                 visible: !!root.exportError
@@ -667,7 +668,7 @@ ApplicationWindow {
             }
             Button {
                 visible: root.busy
-                text: root.progress < 0 ? "Cancel export" : "Cancel " + Math.floor(root.progress * 100) + "%"
+                text: root.progress < 0 ? "Cancel export" : "Cancel " + Math.round(root.progress * 100) + "%"
                 onClicked: root.cancelJob()
             }
             Button {
