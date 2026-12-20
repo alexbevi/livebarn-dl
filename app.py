@@ -5,6 +5,8 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
+from export import Export
+
 
 def main():
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
@@ -22,6 +24,7 @@ def main():
 
     app.setApplicationName("Rinkcut")
     engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("exporter", Export(engine))
     if len(sys.argv) > 1:
         engine.setInitialProperties({"initialFile": QUrl.fromLocalFile(str(Path(sys.argv[1]).resolve()))})
     engine.load(Path(__file__).with_name("Main.qml"))

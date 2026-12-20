@@ -50,6 +50,29 @@ ApplicationWindow {
         id: openFile
         onAccepted: { player.source = selectedFile; player.play() }
     }
+    property bool busy: false
+    property url saved
+    FileDialog {
+        id: saveFile
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "mp4"
+        nameFilters: ["MP4 (*.mp4)"]
+        options: FileDialog.DontConfirmOverwrite
+        onAccepted: {
+            root.busy = true
+            root.saved = ""
+            result.text = ""
+            exporter.save(player.source, selectedFile, root.startMs, root.stopMs, precise.checked)
+        }
+    }
+    Connections {
+        target: exporter
+        function onFinished(file, message) {
+            root.busy = false
+            root.saved = file
+            result.text = message || "Saved"
+        }
+    }
     MediaPlayer {
         id: player
         objectName: "player"
@@ -108,6 +131,23 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             Label { text: root.clock(root.stopMs - root.startMs); color: "#72ebc4" }
             Button { text: "Play selection"; onClicked: root.playRange() }
+        }
+        RowLayout {
+            CheckBox { id: precise; text: "Precise cuts"; enabled: !root.busy }
+            Label { text: precise.checked ? "Re-encode" : "Fast copy · cuts may shift"; color: "#aab7c7" }
+            Item { Layout.fillWidth: true }
+            Label { id: result; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Button {
+                visible: root.saved.toString() !== ""
+                text: "Play MP4"
+                onClicked: { player.source = root.saved; player.play() }
+            }
+            Button {
+                text: root.busy ? "Exporting…" : "Export MP4"
+                enabled: !root.busy && player.duration > 0
+                highlighted: true
+                onClicked: saveFile.open()
+            }
         }
     }
 }
