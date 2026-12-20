@@ -11,6 +11,7 @@ Popup {
     height: parent.height - 40
     modal: true
     background: Rectangle { color: "#1b2530"; radius: 8 }
+    required property var clock
     function review(file) {
         player.source = file
         open()
@@ -33,11 +34,16 @@ Popup {
         VideoOutput { id: video; Layout.fillWidth: true; Layout.fillHeight: true }
         RowLayout {
             Button { text: player.playing ? "Pause" : "Play"; onClicked: player.playing ? player.pause() : player.play() }
+            Label { text: clip.clock(player.position) + " / " + clip.clock(player.duration) }
             Slider {
                 Layout.fillWidth: true
                 to: Math.max(1, player.duration)
                 value: player.position
                 onMoved: player.position = value
+            }
+            Button {
+                text: "Open folder"
+                onClicked: Qt.openUrlExternally(player.source.toString().replace(/[^/]+$/, ""))
             }
             Button { text: "Back to selection"; onClicked: clip.close() }
         }

@@ -30,7 +30,7 @@ ApplicationWindow {
     palette.highlight: "#72ebc4"
     palette.highlightedText: "#112c24"
     font.pixelSize: 14
-    SavedClip { id: clip }
+    SavedClip { id: clip; clock: root.clock }
     property var online: null
     signal extendRequested()
     signal blockRequested(int index, string camera)
