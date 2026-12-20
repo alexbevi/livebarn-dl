@@ -1,4 +1,4 @@
 [livebarn]
 email = ""
 password = ""
-remember_session = false
+remember_session = true

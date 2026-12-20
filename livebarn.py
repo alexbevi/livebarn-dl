@@ -15,6 +15,7 @@ from playback import Playback, video_url
 
 CONFIG = (Path.home() / ".config" / "rinkcut" / "config.toml" if getattr(sys, "frozen", False)
           else Path(__file__).with_name("config.toml"))
+FAVORITES = "https://watch.livebarn.com/en/favorite"
 SIGN_IN = "https://watch.livebarn.com/en/signin"
 PASSWORD = "https://auth.watch.livebarn.com/u/login/password"
 
@@ -60,7 +61,7 @@ class Browser(QMainWindow):
         super().__init__()
         self.setWindowTitle("Rinkcut · LiveBarn")
         self.resize(1140, 820)
-        remember = account_config().get("remember_session") is True
+        remember = account_config().get("remember_session", True) is True
         profile = session_profile() if remember else None
         self.view = QWebEngineView(profile) if profile else QWebEngineView()
         if remember and not profile:
@@ -94,13 +95,21 @@ class Browser(QMainWindow):
         self.target = self.addToolBar("Recording")
         self.insertToolBarBreak(self.target)
         self.target.hide()
-        self.view.load(QUrl(SIGN_IN))
+        if profile:
+            self.statusBar().showMessage("Checking your LiveBarn session…")
+            QTimer.singleShot(20000, self, self.session_delayed)
+        self.view.load(QUrl(FAVORITES if profile else SIGN_IN))
+
+    def session_delayed(self):
+        if not self.authenticated and login_page(self.view.url()) == FAVORITES:
+            self.statusBar().showMessage("Could not confirm your session. Check your connection and click Reload.")
 
     def after_login(self, url):
         self.session_check.stop()
         if url.scheme() != "https" or url.host() != "watch.livebarn.com":
             return
         if url.path() == "/en/signin":
+            self.statusBar().clearMessage()
             self.authenticated = False
             self.playback.stop()
             self.signInRequired.emit()
@@ -117,6 +126,7 @@ class Browser(QMainWindow):
             if not ok or self.authenticated or self.view.url() != url:
                 return
             self.session_check.stop()
+            self.statusBar().clearMessage()
             self.authenticated = True
             self.signedIn.emit()
             if self.return_after_login and self.recording:
@@ -125,7 +135,8 @@ class Browser(QMainWindow):
 
         self.view.page().runJavaScript(
             """location.origin + location.pathname === 'https://watch.livebarn.com/en/favorite'
-               && !!document.querySelector('a[href="/en/favorite"]')""",
+               && !!document.querySelector('a[href="/en/favorite"]')
+               && !!document.querySelector('[data-testid="AccountCircleIcon"]')""",
             QWebEngineScript.ApplicationWorld, checked)
 
     def watch_recording(self, event):
