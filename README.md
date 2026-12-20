@@ -12,6 +12,8 @@ Minimal Ubuntu 24.04 installs may also need `libxkbfile1 libxcb-cursor0 libxcb-i
 
 On Windows use `.venv\Scripts\python.exe`. For a four-block demo run `.venv/bin/python demo.py`, then `.venv/bin/python app.py .demo`.
 
+For a playback check, run `.venv/bin/python demo_sync.py` and open `.demo/sync/sync.mp4` or `sync.m3u8`. The upper-left square flashes with each beep.
+
 **Open blocks** reads half-hour MP4s named `2026-12-19_18-00_Auto.mp4` or `2026-12-19_18-00_Panoramic.mp4`. Use one folder per rink surface. Camera and venue times come from the filenames.
 
 Pick a camera. Scrub inside a block or click the lower timeline to jump between blocks. Space pauses, Shift+Left/Right moves one second, and I/O mark the start and end in either order. Drag either mark on the lower timeline to adjust the cut and release to preview it. Shift+O plays the last five seconds of the selection. Choose **Precise cuts** for exact timing.
