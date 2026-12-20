@@ -26,28 +26,63 @@ ApplicationWindow {
     property int block: 0
     property string camera: "Auto"
     readonly property bool grouped: blocks.length > 0
+    readonly property int blockMs: 1800000
+    readonly property int offset: grouped ? block * blockMs : 0
+    readonly property int positionMs: offset + player.position
+    readonly property int totalMs: grouped ? blocks.length * blockMs : player.duration
+    readonly property int first: Math.floor(startMs / blockMs)
+    readonly property int last: Math.ceil(stopMs / blockMs) - 1
+    readonly property string gap: {
+        if (grouped) {
+            for (let i = first; i <= last; i++)
+                if (!blocks[i][camera]) return camera + " missing at " + blocks[i].time
+        }
+        return ""
+    }
+    property int pendingSeek: -1
+    function stamp(ms) {
+        if (!grouped) return clock(ms)
+        const start = blocks[0].time.split(":")
+        return clock((ms + start[0]*3600000 + start[1]*60000) % 86400000)
+    }
     function openLocal(file) {
+        preview = false
+        startMs = 0
+        endMs = -1
         blocks = []
         player.source = file
         player.play()
     }
-    function openBlock(index) {
+    function openBlock(index, seek = 0, continueRange = false) {
+        preview = false
+        pendingSeek = seek
         block = index
-        player.source = blocks[index][camera] || ""
+        const next = blocks[index][camera] || ""
+        if (player.source.toString() === next.toString()) {
+            pendingSeek = -1
+            player.position = seek
+        } else {
+            player.source = next
+        }
+        preview = continueRange
         if (player.source.toString()) player.play()
     }
     Component.onCompleted: if (grouped) openBlock(0)
     property int startMs: 0
     property int endMs: -1
-    readonly property int stopMs: endMs < 0 ? player.duration : endMs
+    readonly property int stopMs: endMs < 0 ? totalMs : endMs
     property bool preview: false
     function markStart() {
-        if (player.position < stopMs) startMs = player.position
+        if (positionMs < stopMs) startMs = positionMs
     }
     function markEnd() {
-        if (player.position > startMs) endMs = player.position
+        if (positionMs > startMs) endMs = positionMs
     }
     function playRange() {
+        if (grouped) {
+            openBlock(first, startMs % blockMs, true)
+            return
+        }
         player.position = startMs
         preview = true
         player.play()
@@ -101,9 +136,17 @@ ApplicationWindow {
         audioOutput: AudioOutput {}
         videoOutput: video
         autoPlay: true
-        onSourceChanged: { root.preview = false; root.startMs = 0; root.endMs = -1 }
+        onMediaStatusChanged: {
+            if (player.mediaStatus === MediaPlayer.LoadedMedia && root.pendingSeek >= 0) {
+                const seek = root.pendingSeek
+                root.pendingSeek = -1
+                player.position = seek
+            }
+            if (player.mediaStatus === MediaPlayer.EndOfMedia && root.grouped && root.preview && root.block < root.last)
+                root.openBlock(root.block + 1, 0, true)
+        }
         onPositionChanged: {
-            if (root.preview && player.position >= root.stopMs) {
+            if (root.preview && root.positionMs >= root.stopMs) {
                 root.preview = false
                 pause()
             }
@@ -128,7 +171,7 @@ ApplicationWindow {
                     required property string modelData
                     text: modelData
                     highlighted: root.camera === modelData
-                    onClicked: { root.camera = modelData; root.openBlock(root.block) }
+                    onClicked: { root.camera = modelData; root.openBlock(root.block, player.position) }
                 }
             }
             ListView {
@@ -144,7 +187,9 @@ ApplicationWindow {
                     required property int index
                     width: 108
                     height: 40
-                    text: modelData.time + (modelData[root.camera] ? "" : " · gap")
+                    text: modelData.time + (!modelData[root.camera] ? " · gap"
+                        : index === root.first ? " · in" : index === root.last ? " · out"
+                        : index > root.first && index < root.last ? " · full" : "")
                     highlighted: index === root.block
                     onClicked: root.openBlock(index)
                 }
@@ -176,18 +221,19 @@ ApplicationWindow {
         RowLayout {
             enabled: player.seekable && player.duration > 0
             Button { text: "Set start   I"; onClicked: root.markStart() }
-            Label { text: root.clock(root.startMs) }
+            Label { text: root.stamp(root.startMs) }
             Item { Layout.preferredWidth: 20 }
             Button { text: "Set end   O"; onClicked: root.markEnd() }
-            Label { text: root.clock(root.stopMs) }
+            Label { text: root.stamp(root.stopMs) }
             Item { Layout.fillWidth: true }
             Label { text: root.clock(root.stopMs - root.startMs); color: "#72ebc4" }
-            Button { text: "Play selection"; onClicked: root.playRange() }
+            Button { enabled: !root.gap; text: "Play selection"; onClicked: root.playRange() }
         }
         RowLayout {
             CheckBox { id: precise; text: "Precise cuts"; enabled: !root.busy }
             Label { text: precise.checked ? "Re-encode" : "Fast copy · cuts may shift"; color: "#aab7c7" }
             Item { Layout.fillWidth: true }
+            Label { text: root.gap; visible: !!root.gap; color: "#ffb780" }
             Label { id: result; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Button {
                 visible: root.saved.toString() !== ""
@@ -202,7 +248,7 @@ ApplicationWindow {
             Button {
                 visible: !root.busy
                 text: "Export MP4"
-                enabled: !root.busy && player.duration > 0
+                enabled: !root.busy && player.duration > 0 && !root.gap && !root.grouped
                 highlighted: true
                 onClicked: saveFile.open()
             }
