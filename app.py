@@ -19,6 +19,7 @@ def main():
         if browser is None:
             from livebarn import Browser
             browser = Browser()
+            browser.recordingReady.connect(window.offerDownload)
         browser.show()
         browser.raise_()
         browser.activateWindow()

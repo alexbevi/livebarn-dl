@@ -3,15 +3,18 @@ import json
 import tomllib
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QUrl, Signal
+from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QMainWindow
+from PySide6.QtWidgets import QFileDialog, QMainWindow
 
 CONFIG = Path(__file__).with_name("config.toml")
 SIGN_IN = "https://watch.livebarn.com/en/signin"
 
 
 class Browser(QMainWindow):
+    recordingReady = Signal(QUrl)
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Rinkcut · LiveBarn")
@@ -22,7 +25,52 @@ class Browser(QMainWindow):
         bar.addAction("Back", self.view.back)
         bar.addAction("Reload", self.view.reload)
         bar.addAction("Fill sign-in field", self.fill)
+        self.download = None
+        self.cancel = bar.addAction("Cancel download", self.cancel_download)
+        self.cancel.setEnabled(False)
+        self.view.page().profile().downloadRequested.connect(self.save_download)
         self.view.load(QUrl(SIGN_IN))
+
+    def save_download(self, request):
+        if self.download or not request.suggestedFileName().lower().endswith(".mp4"):
+            self.statusBar().showMessage("Choose one MP4 download at a time.")
+            return
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Save recording", request.suggestedFileName(), "Video (*.mp4)")
+        if not filename:
+            return
+        path = Path(filename).with_suffix(".mp4")
+        if path.exists():
+            self.statusBar().showMessage("File exists. Choose another name.")
+            return
+        self.download = request
+        self.cancel.setEnabled(True)
+        request.setDownloadDirectory(str(path.parent))
+        request.setDownloadFileName(path.name)
+        request.receivedBytesChanged.connect(self.report_download)
+        request.isFinishedChanged.connect(self.download_finished)
+        request.accept()
+
+    def cancel_download(self):
+        if self.download:
+            self.download.cancel()
+
+    def report_download(self):
+        received = self.download.receivedBytes()
+        total = self.download.totalBytes()
+        progress = f"{received * 100 // total}%" if total > 0 else f"{received / 1e6:.1f} MB"
+        self.statusBar().showMessage("Downloading " + progress)
+
+    def download_finished(self):
+        request = self.download
+        self.download = None
+        self.cancel.setEnabled(False)
+        if request.state() == QWebEngineDownloadRequest.DownloadCompleted:
+            path = Path(request.downloadDirectory()) / request.downloadFileName()
+            self.statusBar().showMessage(f"Saved {path.name}")
+            self.recordingReady.emit(QUrl.fromLocalFile(str(path)))
+        else:
+            self.statusBar().showMessage("Download stopped. " + request.interruptReasonString())
 
     def fill(self):
         try:

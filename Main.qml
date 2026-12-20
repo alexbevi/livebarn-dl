@@ -21,6 +21,11 @@ ApplicationWindow {
     palette.highlightedText: "#112c24"
     font.pixelSize: 14
     SavedClip { id: clip }
+    property url downloaded
+    function offerDownload(file) {
+        downloaded = file
+        requestActivate()
+    }
     signal browseRequested()
     signal folderRequested(url folder)
     function folderReady(found) {
@@ -181,6 +186,12 @@ ApplicationWindow {
         RowLayout {
             Label { text: "◩  Rinkcut"; font.bold: true; font.pixelSize: 20; color: "#72ebc4" }
             Item { Layout.fillWidth: true }
+            Button {
+                visible: !!root.downloaded.toString()
+                enabled: !root.busy
+                text: "Open download"
+                onClicked: { root.openLocal(root.downloaded); root.downloaded = "" }
+            }
             Button { text: "LiveBarn…"; onClicked: root.browseRequested() }
             Button { text: "Open blocks…"; enabled: !root.busy; onClicked: folder.open() }
             Button { text: "Open recording…"; enabled: !root.busy; onClicked: openFile.open() }
