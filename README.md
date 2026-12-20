@@ -18,7 +18,9 @@ Pick a camera. Scrub inside a block or click the lower timeline to jump between 
 
 **Find venue** opens a recording by rink, camera and venue-local half-hour. Use **+30 min** to extend the timeline. The last five venues appear first on an empty search. Short streams are flagged because their position within the half-hour is uncertain.
 
-Sign in manually or copy [config.example.toml](config.example.toml) to `config.toml` and select **Sign in from config**. Keep this plaintext file private. On LiveBarn’s single-stream prompt, Rinkcut stops the other stream once to resume here.
+Sign in manually or copy [config.example.toml](config.example.toml) to `config.toml` and select **Sign in from config**. Keep this plaintext file private. Set `remember_session = true` under `[livebarn]` to let LiveBarn keep you signed in across launches. Use the account menu’s **Log out** before turning this off.
+
+On LiveBarn’s single-stream prompt, Rinkcut stops the other stream once to resume here.
 
 For online recordings, choose **Check downloads**. If LiveBarn enables 30-minute downloads, **Export MP4** requests each selected block in order and trims the result locally. **Retry block** keeps completed blocks for the current export. Cancelling removes the temporary files. This flow has been tested with simulated downloads. LiveBarn’s enabled download flow still needs verification.
 

@@ -4,10 +4,12 @@ import sys
 import tomllib
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, QUrl, Signal
-from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineScript
+from PySide6.QtCore import QStandardPaths, QTimer, QUrl, Signal
+from PySide6.QtWebEngineCore import (
+    QWebEngineDownloadRequest, QWebEngineProfile, QWebEngineProfileBuilder, QWebEngineScript,
+)
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QFileDialog, QMainWindow
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
 from playback import Playback, video_url
 
@@ -15,6 +17,26 @@ CONFIG = (Path.home() / ".config" / "rinkcut" / "config.toml" if getattr(sys, "f
           else Path(__file__).with_name("config.toml"))
 SIGN_IN = "https://watch.livebarn.com/en/signin"
 PASSWORD = "https://auth.watch.livebarn.com/u/login/password"
+
+
+def account_config():
+    try:
+        account = tomllib.loads(CONFIG.read_text(encoding="utf8")).get("livebarn")
+    except (OSError, ValueError):
+        return {}
+    return account if isinstance(account, dict) else {}
+
+
+def session_profile():
+    path = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)) / "LiveBarn"
+    try:
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError:
+        return None
+    builder = QWebEngineProfileBuilder()
+    builder.setPersistentStoragePath(str(path))
+    builder.setHttpCacheType(QWebEngineProfile.MemoryHttpCache)
+    return builder.createProfile("LiveBarn", QApplication.instance())
 
 
 class Browser(QMainWindow):
@@ -26,7 +48,11 @@ class Browser(QMainWindow):
         super().__init__()
         self.setWindowTitle("Rinkcut · LiveBarn")
         self.resize(1140, 820)
-        self.view = QWebEngineView()
+        remember = account_config().get("remember_session") is True
+        profile = session_profile() if remember else None
+        self.view = QWebEngineView(profile) if profile else QWebEngineView()
+        if remember and not profile:
+            self.statusBar().showMessage("Session storage unavailable. Using a private window.")
         self.setCentralWidget(self.view)
         bar = self.addToolBar("LiveBarn")
         bar.addAction("Back", self.view.back)
@@ -143,9 +169,8 @@ class Browser(QMainWindow):
             QTimer.singleShot(1400, self, self.sign_in)
 
     def sign_in(self):
-        try:
-            account = tomllib.loads(CONFIG.read_text(encoding="utf8"))["livebarn"]
-        except (OSError, ValueError, KeyError):
+        account = account_config()
+        if not account:
             self.statusBar().showMessage("Check config.toml or sign in manually.")
             return
 
