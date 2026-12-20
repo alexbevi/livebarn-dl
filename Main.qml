@@ -51,6 +51,16 @@ ApplicationWindow {
         downloadStatus = "checking"
         checkDownload(submit)
     }
+    function requireSignIn() {
+        if (!online) return
+        preview = false
+        if (loadedCamera) pendingSeek = player.position
+        loadedCamera = ""
+        downloadStatus = ""
+        player.stop()
+        player.source = ""
+        previewStatus = "Sign in to LiveBarn to resume this recording."
+    }
     function leavePreview() {
         if (online) releaseStream()
         online = null

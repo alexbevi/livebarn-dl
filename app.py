@@ -100,6 +100,7 @@ def main():
             window.retryBlock.connect(browser.queue.retry)
             browser.queue.retryAvailable.connect(lambda value: window.setProperty("canRetry", value))
             browser.queue.status.connect(lambda text: window.setProperty("jobStatus", text))
+            browser.signInRequired.connect(window.requireSignIn)
             browser.recordingReady.connect(window.offerDownload)
             browser.downloadStatus.connect(lambda text: window.setProperty("downloadStatus", text))
             browser.playback.ready.connect(preview)

@@ -18,6 +18,7 @@ PASSWORD = "https://auth.watch.livebarn.com/u/login/password"
 
 
 class Browser(QMainWindow):
+    signInRequired = Signal()
     recordingReady = Signal(QUrl)
     downloadStatus = Signal(str)
 
@@ -55,6 +56,8 @@ class Browser(QMainWindow):
         if not self.recording or url.host() != "watch.livebarn.com":
             return
         if url.path() == "/en/signin":
+            self.playback.stop()
+            self.signInRequired.emit()
             self.return_after_login = True
             self.show()
             self.raise_()
