@@ -36,6 +36,7 @@ Button {
                 Button {
                     text: "‹"
                     Accessible.name: "Previous month"
+                    opacity: enabled ? 1 : 0.3
                     Layout.preferredWidth: 40
                     enabled: field.dates.some(d => d.slice(0, 7) < calendar.monthKey)
                     onClicked: calendar.shift(-1)
@@ -49,6 +50,7 @@ Button {
                 Button {
                     text: "›"
                     Accessible.name: "Next month"
+                    opacity: enabled ? 1 : 0.3
                     Layout.preferredWidth: 40
                     enabled: field.dates.some(d => d.slice(0, 7) > calendar.monthKey)
                     onClicked: calendar.shift(1)
@@ -72,8 +74,13 @@ Button {
                     objectName: "day-" + iso
                     text: model.day
                     enabled: field.dates.includes(iso)
-                    flat: true
-                    highlighted: iso === field.selected
+                    opacity: enabled ? 1 : 0.3
+                    font.bold: iso === field.selected
+                    background: Rectangle {
+                        radius: 6
+                        color: day.iso === field.selected ? "#195146" : day.hovered ? "#304456" : "transparent"
+                        border.color: day.iso === field.selected ? "#72ebc4" : "transparent"
+                    }
                     onClicked: {
                         calendar.close()
                         if (iso !== field.selected) field.picked(iso)

@@ -380,6 +380,13 @@ ApplicationWindow {
             ComboBox {
                 id: rink
                 objectName: "previewRink"
+                indicator: Label {
+                    text: "▾"
+                    visible: rink.enabled
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                }
                 model: root.online?.surfaces ?? []
                 textRole: "name"
                 currentIndex: model.findIndex(s => s.id === root.online?.surfaceId)
