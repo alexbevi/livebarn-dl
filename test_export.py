@@ -15,3 +15,11 @@ class BlockTest(TestCase):
         with self.assertRaisesRegex(ValueError, "half-hour"):
             block_streams(probe("1720"))
         self.assertEqual(block_streams(probe("1799.9")), block_streams(probe("1800")))
+
+    def test_join_uses_downloaded_chunk_lengths(self):
+        from pathlib import Path
+        from export import playlist
+
+        manifest = playlist([Path("a.mp4"), Path("b.mp4")], 1250, [6000, 8000])
+        self.assertEqual(manifest.splitlines(), [
+            "file 'a.mp4'", "inpoint 1.25", "duration 4.75", "file 'b.mp4'", "duration 8.0"])

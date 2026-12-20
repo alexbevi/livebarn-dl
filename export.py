@@ -26,14 +26,16 @@ def probe_block(process, path):
         "-v", "error", "-show_entries", f"stream={fields}", "-of", "json", str(path)])
 
 
-def block_streams(output):
+def block_streams(output, expected=BLOCK_MS):
     try:
         streams = json.loads(output)["streams"]
         video = next(s for s in streams if s["codec_type"] == "video")
         duration = float(video["duration"])
     except (ValueError, KeyError, TypeError, StopIteration):
         raise ValueError("Cannot read video duration.") from None
-    if not math.isfinite(duration) or abs(duration - BLOCK_MS / 1000) > 1:
+    if not math.isfinite(duration) or abs(duration - expected / 1000) > 1:
+        if expected != BLOCK_MS:
+            raise ValueError("Incomplete video chunks.")
         raise ValueError("Video is not a full half-hour block.")
     # Durations can vary slightly between otherwise compatible recordings.
     for stream in streams:
@@ -41,28 +43,28 @@ def block_streams(output):
     return streams
 
 
-def playlist(paths, start):
+def playlist(paths, start, durations):
     lines = []
-    for path in paths:
+    for path, duration in zip(paths, durations, strict=True):
         if "\n" in str(path) or "\r" in str(path):
             raise ValueError("Rename the folder to remove line breaks.")
         escaped = path.as_posix().replace("'", "'\\''")
         lines.append(f"file '{escaped}'\n")
         if start:
             lines.append(f"inpoint {start / 1000}\n")
-        lines.append(f"duration {(BLOCK_MS - start) / 1000}\n")
+        lines.append(f"duration {(duration - start) / 1000}\n")
         start = 0
     return "".join(lines)
 
 
-def normalized_inputs(parts, start, length):
+def normalized_inputs(parts, start, length, durations):
     """Decode each selected interval independently, then encode the joined result once."""
     video = next(s for s in parts[0][1] if s["codec_type"] == "video")
     width, height = video["width"], video["height"]
     with_audio = any(s["codec_type"] == "audio" for _, streams in parts for s in streams)
     args, filters, labels = [], [], []
     for i, (path, streams) in enumerate(parts):
-        keep = min(length, BLOCK_MS - start)
+        keep = min(length, durations[i] - start)
         seconds = keep / 1000
         args.extend(["-ss", str(start / 1000), "-t", str(seconds), "-i", str(path)])
         filters.append(f"[{i}:v:0]setpts=PTS-STARTPTS,"
@@ -128,7 +130,7 @@ class Export(QObject):
     def save(self, source, target, start, stop, precise):
         self.run([Path(source.toLocalFile())], target, start, stop - start, precise)
 
-    def run(self, paths, target, start, length, precise, *, full_blocks=False):
+    def run(self, paths, target, start, length, precise, *, full_blocks=False, durations=None):
         if self.temp:
             return
         self.output = Path(target.toLocalFile())
@@ -148,8 +150,9 @@ class Export(QObject):
         self.start = start
         self.precise = precise
         self.paths = paths
+        self.durations = durations or [BLOCK_MS] * len(paths)
         self.cancelled = False
-        self.pending = list(reversed(paths)) if full_blocks or len(paths) > 1 else []
+        self.pending = list(reversed(paths)) if full_blocks or durations or len(paths) > 1 else []
         self.length = length
         self.next_input()
 
@@ -159,7 +162,7 @@ class Export(QObject):
             probe_block(self.process, self.pending[-1])
             return
         if len(self.parts) > 1 and self.precise:
-            source = normalized_inputs(self.parts, self.start, self.length)
+            source = normalized_inputs(self.parts, self.start, self.length, self.durations)
         else:
             source = []
             if len(self.paths) == 1:
@@ -167,7 +170,7 @@ class Export(QObject):
             else:
                 manifest = self.partial.with_suffix(".ffconcat")
                 try:
-                    manifest.write_text(playlist(self.paths, self.start), encoding="utf8")
+                    manifest.write_text(playlist(self.paths, self.start, self.durations), encoding="utf8")
                 except (OSError, ValueError):
                     self.finish("Cannot prepare the recording list.")
                     return
@@ -181,7 +184,7 @@ class Export(QObject):
     def check_input(self):
         path = self.pending.pop()
         try:
-            streams = block_streams(bytes(self.process.readAllStandardOutput()))
+            streams = block_streams(bytes(self.process.readAllStandardOutput()), self.durations[len(self.parts)])
         except ValueError as error:
             self.finish(f"{path.name} · {error}")
             return
