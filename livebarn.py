@@ -4,7 +4,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths, QTimer, QUrl, Signal
+from PySide6.QtCore import QSettings, QStandardPaths, QTimer, QUrl, Signal
 from PySide6.QtWebEngineCore import (
     QWebEngineDownloadRequest, QWebEngineProfile, QWebEngineProfileBuilder, QWebEngineScript,
 )
@@ -19,9 +19,13 @@ SIGN_IN = "https://watch.livebarn.com/en/signin"
 PASSWORD = "https://auth.watch.livebarn.com/u/login/password"
 
 
+def config_path():
+    return Path(QSettings("Rinkcut", "Rinkcut").value("loginConfig", str(CONFIG), type=str))
+
+
 def account_config():
     try:
-        account = tomllib.loads(CONFIG.read_text(encoding="utf8")).get("livebarn")
+        account = tomllib.loads(config_path().read_text(encoding="utf8")).get("livebarn")
     except (OSError, ValueError):
         return {}
     return account if isinstance(account, dict) else {}
@@ -40,6 +44,7 @@ def session_profile():
 
 
 class Browser(QMainWindow):
+    signedIn = Signal()
     signInRequired = Signal()
     recordingReady = Signal(QUrl)
     downloadStatus = Signal(str)
@@ -58,7 +63,10 @@ class Browser(QMainWindow):
         bar.addAction("Back", self.view.back)
         bar.addAction("Reload", self.view.reload)
         self.login = bar.addAction("Sign in from config", self.sign_in)
+        self.authenticated = False
         self.awaiting_password = False
+        self.session_check = QTimer(self, interval=350)
+        self.session_check.timeout.connect(self.check_session)
         self.view.urlChanged.connect(self.password_step)
         self.download = None
         self.queue = None
@@ -79,19 +87,36 @@ class Browser(QMainWindow):
         self.view.load(QUrl(SIGN_IN))
 
     def after_login(self, url):
-        if not self.recording or url.host() != "watch.livebarn.com":
+        self.session_check.stop()
+        if url.scheme() != "https" or url.host() != "watch.livebarn.com":
             return
         if url.path() == "/en/signin":
+            self.authenticated = False
             self.playback.stop()
             self.signInRequired.emit()
-            self.return_after_login = True
+            self.return_after_login = bool(self.recording)
             self.show()
             self.raise_()
-        elif url.path().startswith("/en/video/"):
-            self.return_after_login = False
-        elif self.return_after_login and url.path() == "/en/favorite":
-            self.return_after_login = False
-            self.open_recording()
+        elif not self.authenticated and url.path() == "/en/favorite":
+            self.session_check.start()
+
+    def check_session(self):
+        url = self.view.url()
+
+        def checked(ok):
+            if not ok or self.authenticated or self.view.url() != url:
+                return
+            self.session_check.stop()
+            self.authenticated = True
+            self.signedIn.emit()
+            if self.return_after_login and self.recording:
+                self.return_after_login = False
+                self.open_recording()
+
+        self.view.page().runJavaScript(
+            """location.origin + location.pathname === 'https://watch.livebarn.com/en/favorite'
+               && !!document.querySelector('a[href="/en/favorite"]')""",
+            QWebEngineScript.ApplicationWorld, checked)
 
     def watch_recording(self, event):
         if self.recording and self.view.url() == video_url(self.recording) and not self.playback.request:
@@ -170,6 +195,13 @@ class Browser(QMainWindow):
 
     def sign_in(self):
         account = account_config()
+        if not account and not config_path().exists():
+            filename, _ = QFileDialog.getOpenFileName(
+                self, "Choose LiveBarn config", str(Path.home()), "TOML (*.toml)")
+            if not filename:
+                return
+            QSettings("Rinkcut", "Rinkcut").setValue("loginConfig", filename)
+            account = account_config()
         if not account:
             self.statusBar().showMessage("Check config.toml or sign in manually.")
             return

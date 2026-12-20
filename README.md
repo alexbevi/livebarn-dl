@@ -20,7 +20,7 @@ Pick a camera. Scrub inside a block or click the lower timeline to jump between 
 
 **Find venue** opens a recording by rink, camera and venue-local half-hour. Use **+30 min** to extend the timeline. The last five venues appear first on an empty search. Short streams are flagged because their position within the half-hour is uncertain.
 
-Sign in manually or copy [config.example.toml](config.example.toml) to `config.toml` and select **Sign in from config**. Keep this plaintext file private. Set `remember_session = true` under `[livebarn]` to let LiveBarn keep you signed in across launches. Use the account menu’s **Log out** before turning this off.
+Rinkcut opens LiveBarn first. Sign in to unlock the editor, including local files. For **Sign in from config**, copy [config.example.toml](config.example.toml) to `config.toml` and fill in your credentials. If the default file is missing, choose your existing file when prompted. Rinkcut remembers its path. Keep this plaintext file private. Set `remember_session = true` under `[livebarn]` to let LiveBarn keep you signed in across launches. Use the account menu’s **Log out** before turning this off.
 
 On LiveBarn’s single-stream prompt, Rinkcut stops the other stream once to resume here.
 
