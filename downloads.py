@@ -43,7 +43,12 @@ class BlockDownloads(QObject):
         self.preview = self.browser.recording
         self.queue = [dict(self.preview, **slot, camera=camera) for slot in slots[first:last + 1]]
         self.index = 0
-        self.next_block()
+        # Only the access check can visit the current preview out of order.
+        if self.preview in self.queue and self.browser.view.url() == video_url(self.preview):
+            self.queue.insert(0, self.queue.pop(self.queue.index(self.preview)))
+            self.next_block(reuse_preview=True)
+        else:
+            self.next_block()
 
     def start(self, slots, camera, target, start, stop, precise):
         path = Path(target.toLocalFile())
@@ -72,7 +77,7 @@ class BlockDownloads(QObject):
             return
         self.next_block()
 
-    def next_block(self):
+    def next_block(self, *, reuse_preview=False):
         if not self.active:
             return
         index = self.index
@@ -86,10 +91,13 @@ class BlockDownloads(QObject):
             return
         # A retry must ignore callbacks from the previous page for this same interval.
         choice = self.queue[index] = self.queue[index].copy()
-        self.label = f"{choice['time']} {choice['camera']} · Block {index + 1} of {len(self.queue)}"
-        self.status.emit(("Checking " if self.checking else "") + self.label)
+        stage = "Check" if self.checking else "Block"
+        self.label = f"{choice['time']} {choice['camera']} · {stage} {index + 1} of {len(self.queue)}"
+        self.status.emit(self.label)
         self.timeout.start(60000)
-        self.browser.set_recording(choice)
+        self.browser.set_recording(choice, load=not reuse_preview)
+        if reuse_preview:
+            self.player_ready()
 
     def player_ready(self):
         if not self.active or self.paused or self.waiting or self.request:

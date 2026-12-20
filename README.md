@@ -24,6 +24,6 @@ Sign in manually or copy [config.example.toml](config.example.toml) to `config.t
 
 On LiveBarn’s single-stream prompt, Rinkcut stops the other stream once to resume here.
 
-Use **Check downloads** for the current block. After marking a longer clip, **Check selection** checks each block in order without saving files. If LiveBarn enables 30-minute downloads, **Export MP4** requests each selected block in order and trims the result locally. **Retry block** keeps completed blocks for the current export. Cancelling removes the temporary files. This flow has been tested with simulated downloads. LiveBarn’s enabled download flow still needs verification.
+Use **Check downloads** for the current block. After marking a longer clip, **Check selection** checks each block without saving files, starting with the open preview if it’s in the selection. If LiveBarn enables 30-minute downloads, **Export MP4** requests each selected block in order and trims the result locally. **Retry block** keeps completed blocks for the current export. Cancelling removes the temporary files. This flow has been tested with simulated downloads. LiveBarn’s enabled download flow still needs verification.
 
 To build a local desktop bundle, install `pyinstaller==6.22.3` in the same environment and run `python package.py`. The app in `dist` uses installed FFmpeg tools and reads optional credentials from `~/.config/rinkcut/config.toml`.
