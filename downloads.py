@@ -68,7 +68,6 @@ class BlockDownloads(QObject):
         index = self.index
         if index == len(self.queue):
             self.timeout.stop()
-            self.status.emit("Joining blocks and writing MP4…")
             self.exporter.run(self.paths, self.target, self.offset, self.stop_ms - self.start_ms,
                               self.precise, durations=self.durations)
             return
@@ -97,6 +96,7 @@ class BlockDownloads(QObject):
     def downloaded(self, offset, duration):
         if not self.index:
             self.offset = offset
+        self.status.emit(f"{self.label} · Chunk file verified")
         self.durations.append(duration)
         self.paths.append(self.pending)
         self.index += 1

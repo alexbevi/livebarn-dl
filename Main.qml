@@ -40,13 +40,12 @@ ApplicationWindow {
     readonly property bool partialBlock: !!online && !!incomplete[camera + block]
     signal releaseStream()
     signal saveBlock()
-    signal exportRecording(string camera, url target, int start, int stop, bool precise)
+    signal exportRecording(string camera, url target, int start, int stop)
     signal cancelJob()
     signal retryBlock()
     property bool canRetry: false
     property string jobStatus: ""
     property string exportError: ""
-    readonly property bool collecting: busy && !!online
     property string downloadStatus: ""
     function requireSignIn() {
         if (!online) return
@@ -206,7 +205,7 @@ ApplicationWindow {
     property int startMs: -1
     property int endMs: -1
     readonly property bool marked: startMs >= 0 && endMs > startMs && endMs <= totalMs
-    readonly property bool canPreview: marked && !gap && !collecting
+    readonly property bool canPreview: marked && !gap && !busy
     property bool preview: false
     readonly property bool canMark: !partialBlock && player.seekable && player.duration > 0
     function markStart() {
@@ -225,7 +224,7 @@ ApplicationWindow {
         preview = true
         player.play()
     }
-    readonly property bool playbackKeys: !exportError && !collecting && !picker.visible && !clip.visible
+    readonly property bool playbackKeys: !exportError && !busy && !picker.visible && !clip.visible
                                          && !previewDate.calendarOpen && !rink.popup.visible
     Shortcut { enabled: root.playbackKeys && player.seekable; sequence: "I"; onActivated: root.markStart() }
     Shortcut { enabled: root.playbackKeys && player.seekable; sequence: "O"; onActivated: root.markEnd() }
@@ -276,29 +275,57 @@ ApplicationWindow {
     }
     function saveSelection(selectedFile) {
         if (!marked || gap || busy) return
+        activity.clear()
+        lastLoggedPercent = 0
+        showExportDetails = false
         root.progress = -1
         root.exportError = ""
+        jobStatus = "Preparing export…"
+        logExport(jobStatus)
         root.busy = true
         root.saved = ""
         result.text = ""
         if (root.online) {
             player.pause()
             root.preview = false
-            root.exportRecording(root.camera, selectedFile, root.startMs, root.endMs, precise.checked)
+            root.exportRecording(root.camera, selectedFile, root.startMs, root.endMs)
         } else if (root.grouped)
-            root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.endMs, precise.checked)
+            root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.endMs, false)
         else
-            root.exporter.save(player.source, selectedFile, root.startMs, root.endMs, precise.checked)
+            root.exporter.save(player.source, selectedFile, root.startMs, root.endMs, false)
     }
     function reviewSaved() {
         preview = false
         player.pause()
         clip.review(saved)
     }
+    property bool showExportDetails: false
+    property int lastLoggedPercent: 0
+    ListModel { id: activity }
+    function logExport(message) {
+        const follow = !exportLog.visible || exportLog.atYEnd
+        activity.append({time: Qt.formatTime(new Date(), "HH:mm:ss"), message})
+        if (follow) Qt.callLater(exportLog.positionViewAtEnd)
+    }
+    function exportStage(message) {
+        jobStatus = message
+        progress = -1
+        lastLoggedPercent = 0
+        logExport(message)
+    }
     Connections {
         target: root.exporter
-        function onProgress(value) { root.progress = value }
+        function onStatus(message) { root.exportStage(message) }
+        function onProgress(value) {
+            root.progress = value
+            const percent = Math.round(value * 100)
+            if (percent >= root.lastLoggedPercent + 10 || (percent === 100 && root.lastLoggedPercent < 100)) {
+                root.lastLoggedPercent = percent
+                root.logExport(root.jobStatus + "   " + percent + "%")
+            }
+        }
         function onFinished(file, message) {
+            root.logExport(message || "Saved MP4.")
             root.busy = false
             root.jobStatus = ""
             root.saved = file
@@ -340,8 +367,9 @@ ApplicationWindow {
         }
     }
     Popup {
+        objectName: "exportPopup"
         anchors.centerIn: parent
-        visible: root.collecting || !!root.exportError
+        visible: root.busy || !!root.exportError
         modal: true
         focus: true
         closePolicy: Popup.NoAutoClose
@@ -373,24 +401,52 @@ ApplicationWindow {
                 color: "#c1cfdd"
             }
             ProgressBar {
-                visible: root.collecting && !root.canRetry
+                visible: root.busy && !root.canRetry
                 Layout.fillWidth: true
                 indeterminate: root.progress < 0
                 value: Math.max(0, root.progress)
             }
-            Button {
-                visible: !!root.exportError
-                text: "Back to selection"
-                Layout.alignment: Qt.AlignRight
-                onClicked: root.exportError = ""
+            ListView {
+                id: exportLog
+                objectName: "exportLog"
+                visible: root.showExportDetails
+                Layout.fillWidth: true
+                Layout.preferredHeight: 180
+                clip: true
+                spacing: 6
+                model: activity
+                onVisibleChanged: if (visible) Qt.callLater(positionViewAtEnd)
+                ScrollBar.vertical: ScrollBar {}
+                delegate: RowLayout {
+                    required property string time
+                    required property string message
+                    width: exportLog.width - 12
+                    Label { text: parent.time; color: "#aab7c7"; font.pixelSize: 12 }
+                    Label {
+                        text: parent.message
+                        textFormat: Text.PlainText
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 12
+                    }
+                }
             }
             RowLayout {
-                visible: root.collecting
                 Layout.fillWidth: true
+                Button {
+                    objectName: "exportDetailsToggle"
+                    text: root.showExportDetails ? "Hide details" : "Show details"
+                    onClicked: root.showExportDetails = !root.showExportDetails
+                }
+                Item { Layout.fillWidth: true }
                 Button { visible: root.canRetry; text: "Retry block"; onClicked: root.retryBlock() }
                 Button { visible: root.canRetry; text: "Open LiveBarn"; onClicked: root.browseRequested() }
-                Item { Layout.fillWidth: true }
-                Button { text: "Cancel export"; onClicked: root.cancelJob() }
+                Button { visible: root.busy; text: "Cancel export"; onClicked: root.cancelJob() }
+                Button {
+                    visible: !!root.exportError
+                    text: "Back to selection"
+                    onClicked: root.exportError = ""
+                }
             }
         }
     }
@@ -657,19 +713,11 @@ ApplicationWindow {
             }
         }
         RowLayout {
-            CheckBox { id: precise; text: "Precise cuts"; enabled: !root.busy }
-            Label { text: precise.checked ? "Re-encode" : "Fast copy · cuts may shift"; color: "#aab7c7" }
-            Item { Layout.fillWidth: true }
             Label { id: result; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#c1cfdd" }
             Button {
                 visible: root.saved.toString() !== ""
                 text: "Play MP4"
                 onClicked: root.reviewSaved()
-            }
-            Button {
-                visible: root.busy
-                text: root.progress < 0 ? "Cancel export" : "Cancel " + Math.round(root.progress * 100) + "%"
-                onClicked: root.cancelJob()
             }
             Button {
                 visible: !root.busy

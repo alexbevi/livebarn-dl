@@ -16,7 +16,7 @@ For a playback check, run `.venv/bin/python demo_sync.py` and open `.demo/sync/s
 
 **Open blocks** reads half-hour MP4s named `2026-12-19_18-00_Auto.mp4` or `2026-12-19_18-00_Panoramic.mp4`. Use one folder per rink surface. Camera and venue times come from the filenames.
 
-Pick a camera. Scrub inside a block or click the lower timeline to jump between blocks. Space pauses playback. Left/Right skips ten seconds in preview or review. In the editor, hold Shift for one-second steps and use I/O to mark the start and end in either order. Drag either mark on the lower timeline to adjust the cut and release to preview it. Shift+O plays the last five seconds of the selection. Choose **Precise cuts** for exact timing.
+Pick a camera. Scrub inside a block or click the lower timeline to jump between blocks. Space pauses playback. Left/Right skips ten seconds in preview or review. In the editor, hold Shift for one-second steps and use I/O to mark the start and end in either order. Drag either mark on the lower timeline to adjust the cut and release to preview it. Shift+O plays the last five seconds of the selection. Exports use stream copy for speed, so cuts may land on nearby keyframes.
 
 **Find venue** opens a recording by rink, camera and venue-local half-hour. Use **+30 min** to extend the timeline. The last five venues appear first on an empty search. Short streams are flagged because their position within the half-hour is uncertain.
 
@@ -24,7 +24,7 @@ Rinkcut checks your saved session with LiveBarn on startup. If it has expired, s
 
 On LiveBarn’s single-stream prompt, Rinkcut stops the other stream once to resume here.
 
-Mark both ends and choose **Export MP4**. For each block, Rinkcut fetches only the playlist chunks touching your selection, then trims and joins them locally. This supports completed, unencrypted MPEG-TS playlists. **Retry block** keeps completed blocks for the current export. Cancelling removes the temporary files. Chunk export has been verified with local HLS recordings.
+Mark both ends and choose **Export MP4**. For each block, Rinkcut fetches only the playlist chunks touching your selection, then trims and joins them locally. This supports completed, unencrypted MPEG-TS playlists. **Show details** lists each block, chunk count, and verification step. **Retry block** keeps completed blocks for the current export. Cancelling removes the temporary files. Chunk export has been verified with local HLS recordings.
 
 To build a local desktop bundle, install `pyinstaller==6.22.3` in the same environment and run `python package.py`. The app in `dist` uses installed FFmpeg tools and reads optional credentials from `~/.config/rinkcut/config.toml`.
 

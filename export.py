@@ -98,6 +98,7 @@ def cut_args(source, length, precise):
 
 class Export(QObject):
     progress = Signal(float)
+    status = Signal(str)
     finished = Signal(QUrl, str)
 
     def __init__(self, parent, blocks=()):
@@ -154,6 +155,8 @@ class Export(QObject):
         self.cancelled = False
         self.pending = list(reversed(paths)) if full_blocks or durations or len(paths) > 1 else []
         self.length = length
+        if self.pending:
+            self.status.emit(f"Checking {len(self.pending)} input files…")
         self.next_input()
 
     def next_input(self):
@@ -178,6 +181,7 @@ class Export(QObject):
             source.extend(["-map", "0:v:0", "-map", "0:a:0?"])
         args = cut_args(source, self.length, self.precise)
         self.stage = "export"
+        self.status.emit("Writing MP4…" if len(self.paths) == 1 else "Joining blocks and writing MP4…")
         self.process.start(media_tool("ffmpeg"), [
             "-progress", "pipe:1", "-v", "error", "-nostdin", "-n", *args, str(self.partial)])
 
@@ -189,7 +193,7 @@ class Export(QObject):
             self.finish(f"{path.name} · {error}")
             return
         if self.parts and self.parts[0][1] != streams and not self.precise:
-            self.finish("Block formats differ. Select Precise cuts to convert and join them.")
+            self.finish("Block formats differ and cannot be joined with stream copy.")
             return
         self.parts.append((path, streams))
         self.next_input()
@@ -227,6 +231,7 @@ class Export(QObject):
             return
         if self.stage == "export":
             self.stage = "output"
+            self.status.emit("Verifying the MP4…")
             self.process.start(media_tool("ffprobe"), ["-v", "error", "-select_streams", "v:0",
                                           "-show_entries", "stream=duration", "-of", "csv=p=0",
                                           str(self.partial)])
@@ -236,7 +241,7 @@ class Export(QObject):
             if not math.isfinite(seconds) or seconds <= 0:
                 raise ValueError
             if abs(seconds - self.length / 1000) > 3:
-                self.finish("Unexpected export length. Check the blocks or use precise cuts.")
+                self.finish("Unexpected export length. Try adjusting the selection.")
                 return
         except ValueError:
             self.finish("No readable video in the exported MP4.")

@@ -64,11 +64,11 @@ def main():
         download_menu(browser.view, choice, checked, submit=True,
                       active=lambda: browser.recording is choice and not browser.queue.active)
 
-    def export_recording(camera, target, start, stop, precise):
+    def export_recording(camera, target, start, stop):
         if browser.download:
             exporter.finished.emit(QUrl(), "Finish the current download first.")
             return
-        browser.queue.start(slots, camera, target, start, stop, precise)
+        browser.queue.start(slots, camera, target, start, stop, False)
 
     def cancel():
         if exporter.temp:
@@ -169,7 +169,7 @@ def main():
         browser.queue = BlockDownloads(browser, exporter)
         window.retryBlock.connect(browser.queue.retry)
         browser.queue.retryAvailable.connect(lambda value: window.setProperty("canRetry", value))
-        browser.queue.status.connect(lambda text: window.setProperty("jobStatus", text))
+        browser.queue.status.connect(window.exportStage)
         browser.recordingReady.connect(window.offerDownload)
         browser.downloadStatus.connect(lambda text: window.setProperty("downloadStatus", text))
         browser.playback.ready.connect(preview)

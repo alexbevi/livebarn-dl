@@ -83,7 +83,8 @@ class PlaylistDownload(QObject):
         except ValueError as error:
             self.fail(str(error), True)
             return
-        self.status.emit("Downloading chunks…")
+        count = data.count(b"#EXTINF:")
+        self.status.emit(f"Downloading {count} {'chunk' if count == 1 else 'chunks'}…")
         # Preserve the video timeline when FFmpeg encounters an audio timestamp jump.
         self.transfer.start(media_tool("ffmpeg"), [
             "-copyts", "-start_at_zero", "-v", "warning", "-nostdin", "-n", "-progress", "pipe:1",
