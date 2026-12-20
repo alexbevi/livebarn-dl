@@ -21,7 +21,8 @@ Popup {
     background: Rectangle { color: "#1b2530"; radius: 10; border.color: "#374657" }
     function choose() {
         chosen({venue: venue.name, venueId: venue.id, surface: surface.name, surfaceId: surface.id,
-                zone: venue.zone, date: dates.currentText, time: times.currentText, camera: cameras.currentText})
+                zone: venue.zone, date: dates.currentText, time: times.currentText, camera: cameras.currentText,
+                cameras: cameras.model})
         close()
     }
     onVenueChanged: Qt.callLater(restoreSurface)

@@ -368,7 +368,7 @@ ApplicationWindow {
             visible: root.grouped
             Label { text: root.grouped && root.blocks[root.block] ? root.blocks[root.block].date : "" }
             Repeater {
-                model: ["Auto", "Panoramic"]
+                model: root.online?.cameras ?? ["Auto", "Panoramic"]
                 Button {
                     required property string modelData
                     text: modelData
