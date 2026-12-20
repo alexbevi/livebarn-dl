@@ -14,8 +14,10 @@ On Windows use `.venv\Scripts\python.exe`. For a four-block demo run `.venv/bin/
 
 Pick a camera. Scrub inside a block or click the lower timeline to jump between blocks. Space pauses, Shift+Left/Right moves one second, and I/O mark the start and end. Choose **Precise cuts** for exact timing.
 
-**Find venue** searches LiveBarn’s public directory. Choose a surface, view and venue-local time. The last five venues appear first when the search is empty. The browser toolbar keeps your selection visible while you locate the recording.
+**Find venue** opens a recording by rink, camera and venue-local half-hour. Use **+30 min** to extend the timeline. The last five venues appear first on an empty search. Short streams are flagged because their position within the half-hour is uncertain.
 
-**LiveBarn** opens the official site. Sign in manually or copy [config.example.toml](config.example.toml) to `config.toml` and use **Fill sign-in field** on each screen. Keep the plaintext file private. Automatic recording discovery is still pending.
+Sign in manually or copy [config.example.toml](config.example.toml) to `config.toml` and select **Sign in from config**. Keep this plaintext file private. On LiveBarn’s single-stream prompt, Rinkcut stops the other stream once to resume here.
+
+Online recordings support preview and marking. Use **LiveBarn** to see the download options for your plan. Automatic multi-block export currently works with local files only.
 
 To build a local desktop bundle, install `pyinstaller==6.22.3` in the same environment and run `python package.py`. The app in `dist` uses installed FFmpeg tools and reads optional credentials from `~/.config/rinkcut/config.toml`.
