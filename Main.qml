@@ -64,7 +64,7 @@ ApplicationWindow {
         player.stop()
         loadedCamera = ""
         block = 0
-        startMs = 0
+        startMs = -1
         endMs = -1
         online = choice
         camera = choice.camera
@@ -91,7 +91,7 @@ ApplicationWindow {
             return
         }
         leavePreview()
-        startMs = 0
+        startMs = -1
         endMs = -1
         result.text = ""
         saved = ""
@@ -111,9 +111,9 @@ ApplicationWindow {
     readonly property int positionMs: offset + player.position
     readonly property int totalMs: grouped ? blocks.length * blockMs : player.duration
     readonly property int first: Math.floor(startMs / blockMs)
-    readonly property int last: Math.ceil(stopMs / blockMs) - 1
+    readonly property int last: endMs < 0 ? -1 : Math.ceil(endMs / blockMs) - 1
     readonly property string gap: {
-        if (grouped) {
+        if (first >= 0 && last < blocks.length) {
             for (let i = first; i <= last; i++) {
                 if (incomplete[camera + i]) return "Incomplete " + camera + " block at " + blocks[i].time
                 if (!online && !blocks[i][camera]) return camera + " missing at " + blocks[i].time
@@ -133,7 +133,7 @@ ApplicationWindow {
         preview = false
         pendingSeek = -1
         leavePreview()
-        startMs = 0
+        startMs = -1
         endMs = -1
         blocks = []
         player.source = file
@@ -173,17 +173,19 @@ ApplicationWindow {
         if (player.source.toString()) player.play()
     }
     Component.onCompleted: if (grouped) openBlock(0)
-    property int startMs: 0
+    property int startMs: -1
     property int endMs: -1
-    readonly property int stopMs: endMs < 0 ? totalMs : endMs
+    readonly property bool marked: startMs >= 0 && endMs > startMs && endMs <= totalMs
+    readonly property bool canPreview: marked && !gap && !partialBlock && !collecting
     property bool preview: false
     function markStart() {
-        if (!partialBlock && positionMs < stopMs) startMs = positionMs
+        if (!partialBlock && player.seekable && positionMs < (endMs < 0 ? totalMs : endMs)) startMs = positionMs
     }
     function markEnd() {
-        if (!partialBlock && positionMs > startMs) endMs = positionMs
+        if (!partialBlock && player.seekable && positionMs > Math.max(0, startMs) && positionMs <= totalMs) endMs = positionMs
     }
     function playRange() {
+        if (!canPreview) return
         if (grouped) {
             openBlock(first, startMs % blockMs, true)
             return
@@ -233,6 +235,7 @@ ApplicationWindow {
         return exporter.suggest(name.join(" - "))
     }
     function saveSelection(selectedFile) {
+        if (!marked || gap || busy) return
         root.progress = 0
         root.busy = true
         root.saved = ""
@@ -240,11 +243,11 @@ ApplicationWindow {
         if (root.online) {
             player.pause()
             root.preview = false
-            root.exportRecording(root.camera, selectedFile, root.startMs, root.stopMs, precise.checked)
+            root.exportRecording(root.camera, selectedFile, root.startMs, root.endMs, precise.checked)
         } else if (root.grouped)
-            root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.stopMs, precise.checked)
+            root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.endMs, precise.checked)
         else
-            root.exporter.save(player.source, selectedFile, root.startMs, root.stopMs, precise.checked)
+            root.exporter.save(player.source, selectedFile, root.startMs, root.endMs, precise.checked)
     }
     Connections {
         target: root.exporter
@@ -281,7 +284,7 @@ ApplicationWindow {
                 root.openBlock(root.block + 1, 0, true)
         }
         onPositionChanged: {
-            if (root.preview && root.positionMs >= root.stopMs) {
+            if (root.preview && root.positionMs >= root.endMs) {
                 root.preview = false
                 pause()
             }
@@ -352,7 +355,7 @@ ApplicationWindow {
                     height: 40
                     text: modelData.time + (!root.online && !modelData[root.camera] ? " · gap"
                         : index === root.first ? " · in" : index === root.last ? " · out"
-                        : index > root.first && index < root.last ? " · full" : "")
+                        : root.marked && index > root.first && index < root.last ? " · full" : "")
                     highlighted: index === root.block
                     onClicked: root.openBlock(index)
                 }
@@ -396,8 +399,9 @@ ApplicationWindow {
             radius: 3
             color: "#26323f"
             Rectangle {
+                visible: root.marked
                 x: parent.width * root.startMs / Math.max(1, root.totalMs)
-                width: parent.width * (root.stopMs - root.startMs) / Math.max(1, root.totalMs)
+                width: parent.width * (root.endMs - root.startMs) / Math.max(1, root.totalMs)
                 height: parent.height
                 color: root.gap ? "#b67542" : "#388876"
                 radius: 3
@@ -430,13 +434,13 @@ ApplicationWindow {
         RowLayout {
             enabled: !root.partialBlock && player.seekable && player.duration > 0
             Button { text: "Set start   I"; onClicked: root.markStart() }
-            Label { text: root.stamp(root.startMs) }
+            Label { text: root.startMs < 0 ? "--:--:--" : root.stamp(root.startMs) }
             Item { Layout.preferredWidth: 20 }
             Button { text: "Set end   O"; onClicked: root.markEnd() }
-            Label { text: root.stamp(root.stopMs) }
+            Label { text: root.endMs < 0 ? "--:--:--" : root.stamp(root.endMs) }
             Item { Layout.fillWidth: true }
-            Label { text: root.clock(root.stopMs - root.startMs); color: "#72ebc4" }
-            Button { enabled: !root.gap; text: "Play selection"; onClicked: root.playRange() }
+            Label { text: root.marked ? root.clock(root.endMs - root.startMs) : ""; color: "#72ebc4" }
+            Button { enabled: root.canPreview; text: "Play selection"; onClicked: root.playRange() }
         }
         Label {
             visible: !!root.online && (!!root.gap || root.partialBlock)
@@ -494,7 +498,7 @@ ApplicationWindow {
             Button {
                 visible: !root.busy
                 text: "Export MP4"
-                enabled: !root.busy && player.duration > 0 && !root.gap && (!root.online || root.downloadStatus === "available")
+                enabled: root.marked && !root.busy && player.duration > 0 && !root.gap && (!root.online || root.downloadStatus === "available")
                 highlighted: true
                 onClicked: {
                     saveFile.selectedFile = root.suggestedFile()
