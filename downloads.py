@@ -13,12 +13,14 @@ from recordings import BLOCK_MS
 class BlockDownloads(QObject):
     status = Signal(str)
     retryAvailable = Signal(bool)
+    rangeChecked = Signal(str)
 
     def __init__(self, browser, exporter):
         super().__init__(browser)
         self.browser = browser
         self.exporter = exporter
         self.temp = None
+        self.checking = False
         self.paused = False
         self.request = None
         self.waiting = False
@@ -28,6 +30,20 @@ class BlockDownloads(QObject):
         self.timeout = QTimer(self, singleShot=True)
         self.timeout.timeout.connect(lambda: self.pause("No download received. Check LiveBarn and retry."))
         exporter.finished.connect(self.cleanup)
+
+    @property
+    def active(self):
+        return self.checking or self.temp is not None
+
+    def check_range(self, slots, camera, first, last):
+        if self.browser.download:
+            self.rangeChecked.emit("Finish the current download first.")
+            return
+        self.checking = True
+        self.preview = self.browser.recording
+        self.queue = [dict(self.preview, **slot, camera=camera) for slot in slots[first:last + 1]]
+        self.index = 0
+        self.next_block()
 
     def start(self, slots, camera, target, start, stop, precise):
         path = Path(target.toLocalFile())
@@ -47,6 +63,7 @@ class BlockDownloads(QObject):
         self.queue = [dict(self.preview, **slot, camera=camera) for slot in selected]
         self.cut = (target, start % BLOCK_MS, stop - start, precise)
         self.paths = []
+        self.index = 0
         self.cancelled = False
         try:
             self.temp = TemporaryDirectory(dir=path.parent)
@@ -56,10 +73,13 @@ class BlockDownloads(QObject):
         self.next_block()
 
     def next_block(self):
-        if not self.temp:
+        if not self.active:
             return
-        index = len(self.paths)
+        index = self.index
         if index == len(self.queue):
+            if self.checking:
+                self.finish_check("")
+                return
             self.timeout.stop()
             self.status.emit("Checking recordings and exporting MP4…")
             self.exporter.run(self.paths, *self.cut, full_blocks=True)
@@ -67,16 +87,18 @@ class BlockDownloads(QObject):
         # A retry must ignore callbacks from the previous page for this same interval.
         choice = self.queue[index] = self.queue[index].copy()
         self.label = f"{choice['time']} {choice['camera']} · Block {index + 1} of {len(self.queue)}"
-        self.status.emit(self.label)
+        self.status.emit(("Checking " if self.checking else "") + self.label)
         self.timeout.start(60000)
         self.browser.set_recording(choice)
 
     def player_ready(self):
-        if not self.temp or self.paused or self.waiting or self.request or self.probe.state() != QProcess.NotRunning:
+        if not self.active or self.paused or self.waiting or self.request:
             return
-        if len(self.paths) == len(self.queue):
+        if self.probe.state() != QProcess.NotRunning:
             return
-        choice = self.queue[len(self.paths)]
+        if self.index == len(self.queue):
+            return
+        choice = self.queue[self.index]
         if self.browser.recording is not choice:
             self.fail("Recording changed. Retry the selection.")
             return
@@ -85,18 +107,22 @@ class BlockDownloads(QObject):
         def selected(result):
             if not self.waiting or self.browser.recording is not choice:
                 return
-            if result == "premium":
+            if self.checking and result == "available":
+                self.waiting = False
+                self.index += 1
+                self.next_block()
+            elif result == "premium":
                 self.fail("LiveBarn requires Premium for full blocks.")
             elif result != "requested":
                 self.fail("Full block unavailable for this camera.")
 
-        download_menu(self.browser.view, choice, selected, submit=True,
+        download_menu(self.browser.view, choice, selected, submit=not self.checking,
                       active=lambda: self.waiting and self.browser.recording is choice)
 
     def accept(self, request):
-        if not self.waiting or self.request or request.page() != self.browser.view.page():
+        if self.checking or not self.waiting or self.request or request.page() != self.browser.view.page():
             return
-        choice = self.queue[len(self.paths)]
+        choice = self.queue[self.index]
         if (self.browser.recording is not choice or self.browser.view.url() != video_url(choice)
                 or not request.suggestedFileName().lower().endswith(".mp4")):
             self.fail("Unexpected download. Check LiveBarn and retry.")
@@ -104,7 +130,7 @@ class BlockDownloads(QObject):
         self.waiting = False
         self.request = request
         request.setDownloadDirectory(self.temp.name)
-        request.setDownloadFileName(f"{len(self.paths)}-{request.id()}.mp4")
+        request.setDownloadFileName(f"{self.index}-{request.id()}.mp4")
         request.receivedBytesChanged.connect(self.progress)
         request.isFinishedChanged.connect(self.received)
         request.accept()
@@ -148,17 +174,30 @@ class BlockDownloads(QObject):
             self.pause(str(error))
             return
         self.paths.append(self.pending)
+        self.index += 1
         QTimer.singleShot(0, self, self.next_block)
 
+    def finish_check(self, message):
+        self.stop_request()
+        self.checking = False
+        self.restore_preview()
+        self.rangeChecked.emit(message)
+
     def cancel(self):
-        if self.probe.state() != QProcess.NotRunning:
+        if self.checking:
+            self.finish_check("Check cancelled.")
+        elif self.probe.state() != QProcess.NotRunning:
             self.cancelled = True
             self.probe.kill()
         else:
             self.fail("Export cancelled.")
 
     def fail(self, message):
-        self.exporter.finished.emit(QUrl(), f"{self.label} · {message}")
+        error = f"{self.label} · {message}"
+        if self.checking:
+            self.finish_check(error)
+        else:
+            self.exporter.finished.emit(QUrl(), error)
 
     def stop_request(self):
         self.timeout.stop()
@@ -171,6 +210,9 @@ class BlockDownloads(QObject):
             self.request = None
 
     def pause(self, message):
+        if self.checking:
+            self.fail("Could not verify this block. Check LiveBarn.")
+            return
         self.stop_request()
         self.paused = True
         self.status.emit(f"{self.label} · {message}")
@@ -183,14 +225,17 @@ class BlockDownloads(QObject):
         self.retryAvailable.emit(False)
         self.next_block()
 
+    def restore_preview(self):
+        if self.browser.recording != self.preview:
+            self.browser.set_recording(self.preview, load=False)
+            self.browser.downloadStatus.emit("reload")
+
     def cleanup(self):
         if not self.temp:
             return
         self.stop_request()
         self.paused = False
         self.retryAvailable.emit(False)
-        if self.browser.recording != self.preview:
-            self.browser.set_recording(self.preview, load=False)
-            self.browser.downloadStatus.emit("reload")
+        self.restore_preview()
         self.temp.cleanup()
         self.temp = None

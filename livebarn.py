@@ -115,7 +115,7 @@ class Browser(QMainWindow):
             self.open_recording()
 
     def save_download(self, request):
-        if self.queue and self.queue.temp:
+        if self.queue and self.queue.active:
             self.queue.accept(request)
             return
         if self.download or not request.suggestedFileName().lower().endswith(".mp4"):

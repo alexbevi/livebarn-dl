@@ -57,7 +57,7 @@ def main():
                 window.setProperty("downloadStatus", status or "unavailable")
 
         download_menu(browser.view, choice, checked, submit=submit,
-                      active=lambda: browser.recording is choice and not browser.queue.temp)
+                      active=lambda: browser.recording is choice and not browser.queue.active)
 
     def export_recording(camera, target, start, stop, precise):
         if browser.download:
@@ -68,11 +68,11 @@ def main():
     def cancel():
         if exporter.temp:
             exporter.cancel()
-        elif browser and browser.queue.temp:
+        elif browser and browser.queue.active:
             browser.queue.cancel()
 
     def preview(url):
-        if browser.queue.temp:
+        if browser.queue.active:
             browser.queue.player_ready()
             return
         quiet_media_log()
@@ -97,6 +97,8 @@ def main():
             from downloads import BlockDownloads
             browser = Browser()
             browser.queue = BlockDownloads(browser, exporter)
+            window.checkRange.connect(lambda camera, first, last: browser.queue.check_range(slots, camera, first, last))
+            browser.queue.rangeChecked.connect(window.rangeChecked)
             window.retryBlock.connect(browser.queue.retry)
             browser.queue.retryAvailable.connect(lambda value: window.setProperty("canRetry", value))
             browser.queue.status.connect(lambda text: window.setProperty("jobStatus", text))
@@ -105,7 +107,7 @@ def main():
             browser.downloadStatus.connect(lambda text: window.setProperty("downloadStatus", text))
             browser.playback.ready.connect(preview)
             browser.playback.message.connect(
-                lambda text: None if browser.queue.temp else window.setProperty("previewStatus", text))
+                lambda text: None if browser.queue.active else window.setProperty("previewStatus", text))
         if recording:
             choice = recording.toVariant()
             venues.remember(choice)
