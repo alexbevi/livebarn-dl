@@ -21,7 +21,7 @@ Open [the interactive study](review.html). The top strip jumps between mock scre
 
 - **Local playback** on macOS 26.7.3 with Qt 6.10.3 and its FFmpeg backend. In one run of the [sync fixture](demo_sync.py), first frame and seek took 293 ms and 158 ms for MP4, 318 ms and 149 ms for local HLS.
 - **Live preview** uses the surface ID, venue-local date and half-hour, and selected camera. The venue ID identifies a recent rink. Two adjacent Auto recordings each played at 1080p for a reported 1,800 seconds. Decoded timestamps matched seeks to 05:00 and 25:00. Session restore and sign-out worked across restarts.
-- **Export** uses LiveBarn’s download menu. The test account showed Premium only. Checking the open block first reduced that response from 5.0 s to 0.3 s in one comparison. The four-block 110-minute export used simulated downloads.
+- **Export** checks LiveBarn’s download menu before reading each playlist. The test account showed Premium only. A local four-block HLS test downloaded 110 one-minute chunks and produced a 110-minute MP4.
 
 With enabled downloads, compare a visible play on either side of a join against the official player and exported MP4, and repeat after session expiry. Keep credentials and signed URLs out of reports.
 

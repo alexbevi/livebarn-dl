@@ -1,11 +1,12 @@
-"""Collect authorized half-hour files before running one local export."""
+"""Collect selected chunks from authorized recordings before running one local export."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QObject, QProcess, QTimer, QUrl, Signal
-from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 
-from export import block_streams, probe_block
+from export import block_streams, media_tool, probe_block
+from hls import clip_playlist, trusted
 from playback import download_menu, video_url
 from recordings import BLOCK_MS
 
@@ -23,6 +24,12 @@ class BlockDownloads(QObject):
         self.checking = False
         self.paused = False
         self.request = None
+        self.network = QNetworkAccessManager(self)
+        self.transfer = QProcess(self)
+        self.transfer.setStandardErrorFile(QProcess.nullDevice())
+        self.transfer.readyReadStandardOutput.connect(self.progress)
+        self.transfer.finished.connect(self.received)
+        self.transfer.errorOccurred.connect(self.transfer_error)
         self.waiting = False
         self.probe = QProcess(self)
         self.probe.finished.connect(self.checked)
@@ -66,7 +73,11 @@ class BlockDownloads(QObject):
                 return
         self.preview = self.browser.recording
         self.queue = [dict(self.preview, **slot, camera=camera) for slot in selected]
-        self.cut = (target, start % BLOCK_MS, stop - start, precise)
+        self.start_ms = start % BLOCK_MS
+        self.stop_ms = self.start_ms + stop - start
+        self.target = target
+        self.precise = precise
+        self.durations = []
         self.paths = []
         self.index = 0
         self.cancelled = False
@@ -87,7 +98,8 @@ class BlockDownloads(QObject):
                 return
             self.timeout.stop()
             self.status.emit("Checking recordings and exporting MP4…")
-            self.exporter.run(self.paths, *self.cut, full_blocks=True)
+            self.exporter.run(self.paths, self.target, self.offset, self.stop_ms - self.start_ms,
+                              self.precise, durations=self.durations)
             return
         # A retry must ignore callbacks from the previous page for this same interval.
         choice = self.queue[index] = self.queue[index].copy()
@@ -99,7 +111,7 @@ class BlockDownloads(QObject):
         if reuse_preview:
             self.player_ready()
 
-    def player_ready(self):
+    def player_ready(self, url=None):
         if not self.active or self.paused or self.waiting or self.request:
             return
         if self.probe.state() != QProcess.NotRunning:
@@ -119,46 +131,71 @@ class BlockDownloads(QObject):
                 self.waiting = False
                 self.index += 1
                 self.next_block()
+            elif result == "available" and url and trusted(url.toString()):
+                self.waiting = False
+                self.fetch(url)
             elif result == "premium":
                 self.fail("LiveBarn requires Premium for full blocks.")
-            elif result != "requested":
+            else:
                 self.fail("Full block unavailable for this camera.")
 
-        download_menu(self.browser.view, choice, selected, submit=not self.checking,
+        download_menu(self.browser.view, choice, selected,
                       active=lambda: self.waiting and self.browser.recording is choice)
 
-    def accept(self, request):
-        if self.checking or not self.waiting or self.request or request.page() != self.browser.view.page():
+    def fetch(self, url):
+        request = QNetworkRequest(url)
+        request.setAttribute(QNetworkRequest.RedirectPolicyAttribute, QNetworkRequest.ManualRedirectPolicy)
+        reply = self.request = self.network.get(request)
+        reply.finished.connect(lambda: self.manifest(reply))
+
+    def manifest(self, reply):
+        reply.deleteLater()
+        if reply is not self.request:
             return
-        choice = self.queue[self.index]
-        if (self.browser.recording is not choice or self.browser.view.url() != video_url(choice)
-                or not request.suggestedFileName().lower().endswith(".mp4")):
-            self.fail("Unexpected download. Check LiveBarn and retry.")
+        self.request = None
+        if reply.attribute(QNetworkRequest.HttpStatusCodeAttribute) != 200:
+            self.pause("Playlist unavailable. Reload the block and retry.")
             return
-        self.waiting = False
-        self.request = request
-        request.setDownloadDirectory(self.temp.name)
-        request.setDownloadFileName(f"{self.index}-{request.id()}.mp4")
-        request.receivedBytesChanged.connect(self.progress)
-        request.isFinishedChanged.connect(self.received)
-        request.accept()
+        base = self.index * BLOCK_MS
+        try:
+            data, offset, self.duration = clip_playlist(
+                bytes(reply.readAll()), reply.url().toString(QUrl.FullyEncoded),
+                max(0, self.start_ms - base), min(BLOCK_MS, self.stop_ms - base))
+        except ValueError as error:
+            self.pause(str(error))
+            return
+        if not self.index:
+            self.offset = offset
+        self.pending = Path(self.temp.name) / f"{self.index}.mp4"
+        self.transfer.start(media_tool("ffmpeg"), [
+            "-v", "error", "-xerror", "-nostdin", "-y", "-progress", "pipe:1",
+            "-protocol_whitelist", "pipe,https,tls,tcp", "-f", "hls", "-i", "pipe:0",
+            "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", str(self.pending)])
+        self.transfer.write(data)
+        self.transfer.closeWriteChannel()
 
     def progress(self):
-        self.timeout.start(60000)
-        total = self.request.totalBytes()
-        received = self.request.receivedBytes()
-        count = f"{received * 100 // total}%" if total > 0 else f"{received / 1e6:.1f} MB"
-        self.status.emit(f"{self.label} · {count}")
+        while self.transfer.canReadLine():
+            line = bytes(self.transfer.readLine())
+            if line.startswith(b"out_time_us="):
+                value = line.partition(b"=")[2].strip()
+                if value.isdigit():
+                    self.timeout.start(60000)
+                    percent = min(100, int(value) // (10 * self.duration))
+                    self.status.emit(f"{self.label} · Downloading chunks {percent}%")
 
-    def received(self):
-        request = self.request
-        self.request = None
-        if request.state() != QWebEngineDownloadRequest.DownloadCompleted:
-            self.pause("Download interrupted.")
+    def transfer_error(self, error):
+        if error == QProcess.FailedToStart:
+            self.fail("Could not start FFmpeg. Check PATH.")
+
+    def received(self, code, status):
+        if self.paused or not self.temp:
+            return
+        if code or status != QProcess.NormalExit:
+            self.pause("Chunk download interrupted.")
             return
         self.timeout.stop()
         self.status.emit(f"{self.label} · Checking video…")
-        self.pending = Path(request.downloadDirectory()) / request.downloadFileName()
         probe_block(self.probe, self.pending)
 
     def probe_error(self, error):
@@ -172,7 +209,7 @@ class BlockDownloads(QObject):
         try:
             if code or status != QProcess.NormalExit:
                 raise ValueError("Cannot read the downloaded recording.")
-            block_streams(bytes(self.probe.readAllStandardOutput()))
+            block_streams(bytes(self.probe.readAllStandardOutput()), self.duration)
         except ValueError as error:
             try:
                 self.pending.unlink(missing_ok=True)
@@ -181,6 +218,7 @@ class BlockDownloads(QObject):
                 return
             self.pause(str(error))
             return
+        self.durations.append(self.duration)
         self.paths.append(self.pending)
         self.index += 1
         QTimer.singleShot(0, self, self.next_block)
@@ -212,17 +250,18 @@ class BlockDownloads(QObject):
         self.browser.playback.stop()
         self.waiting = False
         if self.request:
-            self.request.isFinishedChanged.disconnect(self.received)
-            self.request.receivedBytesChanged.disconnect(self.progress)
-            self.request.cancel()
-            self.request = None
+            reply, self.request = self.request, None
+            reply.abort()
+        if self.transfer.state() != QProcess.NotRunning:
+            self.transfer.kill()
+            self.transfer.waitForFinished(2000)
 
     def pause(self, message):
         if self.checking:
             self.fail("Could not verify this block. Check LiveBarn.")
             return
-        self.stop_request()
         self.paused = True
+        self.stop_request()
         self.status.emit(f"{self.label} · {message}")
         self.retryAvailable.emit(True)
 
@@ -241,6 +280,7 @@ class BlockDownloads(QObject):
     def cleanup(self):
         if not self.temp:
             return
+        self.paused = True
         self.stop_request()
         self.paused = False
         self.retryAvailable.emit(False)

@@ -78,7 +78,7 @@ def main():
 
     def preview(url):
         if browser.queue.active:
-            browser.queue.player_ready()
+            browser.queue.player_ready(url)
             return
         quiet_media_log()
         browser.hide()
