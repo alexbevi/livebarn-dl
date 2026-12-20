@@ -53,7 +53,7 @@ def main():
             browser.target.clear()
             browser.view.load(QUrl("https://watch.livebarn.com/en/venue"))
 
-    def check_download(submit):
+    def save_block():
         from playback import download_menu
         choice = browser.recording
 
@@ -61,7 +61,7 @@ def main():
             if browser.recording is choice:
                 window.setProperty("downloadStatus", status or "unavailable")
 
-        download_menu(browser.view, choice, checked, submit=submit,
+        download_menu(browser.view, choice, checked, submit=True,
                       active=lambda: browser.recording is choice and not browser.queue.active)
 
     def export_recording(camera, target, start, stop, precise):
@@ -159,7 +159,7 @@ def main():
 
         window.exportRecording.connect(export_recording)
         window.cancelJob.connect(cancel)
-        window.checkDownload.connect(check_download)
+        window.saveBlock.connect(save_block)
         window.releaseStream.connect(release)
         window.extendRequested.connect(extend)
         window.blockRequested.connect(request_block)
@@ -167,8 +167,6 @@ def main():
         window.browseRequested.connect(browse)
         window.recordingRequested.connect(browse)
         browser.queue = BlockDownloads(browser, exporter)
-        window.checkRange.connect(lambda camera, first, last: browser.queue.check_range(slots, camera, first, last))
-        browser.queue.rangeChecked.connect(window.rangeChecked)
         window.retryBlock.connect(browser.queue.retry)
         browser.queue.retryAvailable.connect(lambda value: window.setProperty("canRetry", value))
         browser.queue.status.connect(lambda text: window.setProperty("jobStatus", text))

@@ -39,34 +39,7 @@ ApplicationWindow {
     property var incomplete: ({})
     readonly property bool partialBlock: !!online && !!incomplete[camera + block]
     signal releaseStream()
-    signal checkDownload(bool submit)
-    signal checkRange(string camera, int first, int last)
-    property bool checkingRange: false
-    property string checkMessage: ""
-    readonly property bool needsReload: ["reload", "range", "failed"].includes(downloadStatus)
-    readonly property bool rangeCheck: marked && !gap && (needsReload || first !== block || last !== block)
-    readonly property bool downloadAvailable: downloadStatus === "range" || (!rangeCheck && downloadStatus === "available")
-    function verifyRange() {
-        if (!marked || gap || busy) return
-        player.pause()
-        preview = false
-        checkingRange = true
-        busy = true
-        progress = 0
-        checkRange(camera, first, last)
-    }
-    function rangeChecked(message) {
-        busy = false
-        checkingRange = false
-        jobStatus = ""
-        checkMessage = message
-        downloadStatus = message ? "failed" : "range"
-    }
-    function invalidateCheck() {
-        if (downloadStatus === "range" || downloadStatus === "failed") downloadStatus = "reload"
-    }
-    onFirstChanged: invalidateCheck()
-    onLastChanged: invalidateCheck()
+    signal saveBlock()
     signal exportRecording(string camera, url target, int start, int stop, bool precise)
     signal cancelJob()
     signal retryBlock()
@@ -74,10 +47,6 @@ ApplicationWindow {
     property string jobStatus: ""
     readonly property bool collecting: busy && !!online
     property string downloadStatus: ""
-    function checkAccess(submit = false) {
-        downloadStatus = "checking"
-        checkDownload(submit)
-    }
     function requireSignIn() {
         if (!online) return
         preview = false
@@ -202,7 +171,7 @@ ApplicationWindow {
         if (online && blocks[index].instant == null) return
         preview = false
         if (online && block === index && loadedCamera === camera && player.seekable
-                && !needsReload && player.error === MediaPlayer.NoError && !partialBlock) {
+                && downloadStatus !== "reload" && player.error === MediaPlayer.NoError && !partialBlock) {
             player.position = seek
             preview = continueRange
             player.play()
@@ -301,7 +270,7 @@ ApplicationWindow {
         return exporter.suggest(name.join(" - "))
     }
     function saveSelection(selectedFile) {
-        if (!marked || gap || busy || (online && !downloadAvailable)) return
+        if (!marked || gap || busy) return
         root.progress = 0
         root.busy = true
         root.saved = ""
@@ -378,7 +347,7 @@ ApplicationWindow {
                 Button { visible: root.canRetry; text: "Retry block"; onClicked: root.retryBlock() }
                 Button { visible: root.canRetry; text: "Open LiveBarn"; onClicked: root.browseRequested() }
                 Item { Layout.fillWidth: true }
-                Button { text: root.checkingRange ? "Cancel check" : "Cancel export"; onClicked: root.cancelJob() }
+                Button { text: "Cancel export"; onClicked: root.cancelJob() }
             }
         }
     }
@@ -618,39 +587,31 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 color: "#c1cfdd"
                 text: ({
-                    "": "Check whether LiveBarn offers full blocks for this recording.",
+                    "": "",
                     checking: "Checking LiveBarn…",
-                    range: "LiveBarn offers full downloads for all selected " + root.camera + " blocks.",
-                    failed: root.checkMessage,
                     premium: "LiveBarn requires Premium for 30-minute downloads.",
-                    reload: "Select the preview block again to refresh download access.",
+                    reload: "",
                     camera: "LiveBarn changed camera. Reload this block to check again.",
                     requested: "Waiting for LiveBarn. Open its window if confirmation is required.",
                     exists: "File already exists. Choose another name.",
                     saved: "Download complete.",
                     stopped: "Download stopped.",
-                    available: "LiveBarn offers a 30-minute download for this block."
                 })[root.downloadStatus] ?? (root.downloadStatus.startsWith("Downloading ")
                     ? root.downloadStatus : "Open LiveBarn to check download availability.")
             }
             Button {
-                visible: root.downloadStatus === "available"
                 text: "Save current block…"
-                onClicked: root.checkAccess(true)
-            }
-            Button {
-                text: root.rangeCheck ? "Check selection" : "Check downloads"
+                visible: !root.marked && root.downloadStatus !== "reload"
                 enabled: !!root.loadedCamera && !root.busy && root.downloadStatus !== "checking"
                          && !root.downloadStatus.startsWith("Downloading ")
-                onClicked: root.rangeCheck ? root.verifyRange() : root.checkAccess()
+                onClicked: { root.downloadStatus = "checking"; root.saveBlock() }
             }
         }
         RowLayout {
-            visible: !root.online || root.downloadAvailable || !!result.text || !!root.saved.toString()
             CheckBox { id: precise; text: "Precise cuts"; enabled: !root.busy }
             Label { text: precise.checked ? "Re-encode" : "Fast copy · cuts may shift"; color: "#aab7c7" }
             Item { Layout.fillWidth: true }
-            Label { id: result; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label { id: result; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#c1cfdd" }
             Button {
                 visible: root.saved.toString() !== ""
                 text: "Play MP4"
@@ -664,7 +625,7 @@ ApplicationWindow {
             Button {
                 visible: !root.busy
                 text: "Export MP4"
-                enabled: root.marked && !root.busy && !root.gap && (!root.online || root.downloadAvailable)
+                enabled: root.marked && !root.busy && !root.gap
                 highlighted: true
                 onClicked: {
                     const target = root.suggestedFile()
