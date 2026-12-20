@@ -1,13 +1,37 @@
+import ctypes
+import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QLibraryInfo, Qt, QUrl
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from export import Export
 from recordings import recordings, venue_blocks
 from venues import Venues
+
+
+def quiet_media_log():
+    # Qt's FFmpeg backend writes complete playlist and segment URLs to native
+    # stderr, outside Qt message handlers. Keep errors in the player UI.
+    for kind in (QLibraryInfo.LibrariesPath, QLibraryInfo.BinariesPath):
+        for path in Path(QLibraryInfo.path(kind)).glob("*avutil*"):
+            try:
+                if sys.platform == "win32":
+                    handle = ctypes.windll.kernel32.GetModuleHandleW
+                    handle.restype = ctypes.c_void_p
+                    module = handle(path.name)
+                    if not module:
+                        continue
+                    library = ctypes.CDLL(path.name, handle=module)
+                else:
+                    library = ctypes.CDLL(str(path), mode=os.RTLD_NOLOAD)
+                library.av_log_set_level.restype = None
+                library.av_log_set_level(-8)  # AV_LOG_QUIET
+                return
+            except (OSError, AttributeError):
+                continue
 
 
 def main():
@@ -23,6 +47,7 @@ def main():
             browser.view.load(QUrl("https://watch.livebarn.com/en/venue"))
 
     def preview(url):
+        quiet_media_log()
         browser.hide()
         window.openPreview(url)
         window.requestActivate()
