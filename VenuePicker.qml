@@ -11,8 +11,8 @@ Popup {
     property var results: []
     readonly property var venue: results[list.currentIndex]
     readonly property var surface: venue?.surfaces[sheets.currentIndex]
-    readonly property bool validTime: !!venue && !!dates.currentText && !!times.currentText
-                                      && directory.validTime(dates.currentText, times.currentText, venue.zone)
+    readonly property bool validTime: !!venue && !!dateField.selected && !!times.currentText
+                                      && directory.validTime(dateField.selected, times.currentText, venue.zone)
     modal: true
     anchors.centerIn: parent
     width: Math.min(720, parent.width - 48)
@@ -24,7 +24,7 @@ Popup {
     }
     function choose() {
         chosen({venue: venue.name, venueId: venue.id, surface: surface.name, surfaceId: surface.id,
-                zone: venue.zone, date: dates.currentText, time: times.currentText, camera: cameras.currentText,
+                zone: venue.zone, date: dateField.selected, time: times.currentText, camera: cameras.currentText,
                 surfaces: venue.surfaces, cameras: cameras.model})
         close()
     }
@@ -114,10 +114,13 @@ Popup {
         }
         RowLayout {
             visible: !!picker.surface
-            ComboBox {
-                id: dates
+            RecordingDate {
+                id: dateField
                 objectName: "recordingDate"
-                model: picker.venue ? picker.directory.dates(picker.venue.zone) : []
+                dates: picker.venue ? picker.directory.dates(picker.venue.zone) : []
+                selected: ""
+                onPicked: day => selected = day
+                onDatesChanged: if (!dates.includes(selected)) selected = dates[0] ?? ""
                 Layout.preferredWidth: 155
             }
             ComboBox {

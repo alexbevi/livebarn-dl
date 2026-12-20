@@ -434,7 +434,15 @@ ApplicationWindow {
         }
         RowLayout {
             visible: root.grouped
-            Label { text: root.grouped && root.blocks[root.block] ? root.blocks[root.block].date : "" }
+            Label { visible: !root.online; text: root.blocks[root.block]?.date ?? "" }
+            RecordingDate {
+                objectName: "previewDate"
+                visible: !!root.online
+                enabled: !root.busy && rink.currentIndex >= 0
+                dates: root.online ? root.venues.dates(root.online.zone) : []
+                selected: root.blocks[root.block]?.date ?? ""
+                onPicked: day => root.changeRecording(rink.model[rink.currentIndex], day)
+            }
             Repeater {
                 model: root.online?.cameras ?? ["Auto", "Panoramic"]
                 Button {
