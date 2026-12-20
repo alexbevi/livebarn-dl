@@ -582,7 +582,9 @@ ApplicationWindow {
                 enabled: root.marked && !root.busy && !root.gap && (!root.online || root.downloadStatus === "available")
                 highlighted: true
                 onClicked: {
-                    saveFile.selectedFile = root.suggestedFile()
+                    const target = root.suggestedFile()
+                    saveFile.currentFolder = target.toString().replace(/[^/]+$/, "")
+                    saveFile.selectedFile = target
                     saveFile.open()
                 }
             }
