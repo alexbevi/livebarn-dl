@@ -7,6 +7,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 
 from export import Export
 from recordings import recordings
+from venues import Venues
 
 
 def main():
@@ -39,7 +40,7 @@ def main():
         else:
             initial["initialFile"] = QUrl.fromLocalFile(str(path))
     exporter = Export(engine, blocks)
-    engine.setInitialProperties(dict(initial, exporter=exporter))
+    engine.setInitialProperties(dict(initial, exporter=exporter, venues=Venues(engine)))
     engine.load(Path(__file__).with_name("Main.qml"))
     if not engine.rootObjects():
         return 1

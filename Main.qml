@@ -8,6 +8,8 @@ import QtMultimedia
 ApplicationWindow {
     id: root
     required property var exporter
+    required property var venues
+    VenuePicker { id: picker; objectName: "venuePicker"; directory: root.venues }
     visible: true
     width: 1000
     height: 720
@@ -114,8 +116,8 @@ ApplicationWindow {
         preview = true
         player.play()
     }
-    Shortcut { enabled: !clip.opened && player.seekable; sequence: "I"; onActivated: root.markStart() }
-    Shortcut { enabled: !clip.opened && player.seekable; sequence: "O"; onActivated: root.markEnd() }
+    Shortcut { enabled: !picker.opened && !clip.opened && player.seekable; sequence: "I"; onActivated: root.markStart() }
+    Shortcut { enabled: !picker.opened && !clip.opened && player.seekable; sequence: "O"; onActivated: root.markEnd() }
     function clock(ms) {
         const s = Math.floor(ms / 1000)
         return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
@@ -125,10 +127,10 @@ ApplicationWindow {
         preview = false
         player.position = Math.max(0, Math.min(player.duration, player.position + ms))
     }
-    Shortcut { enabled: !clip.opened; sequence: "Shift+Left"; onActivated: root.skip(-1000) }
-    Shortcut { enabled: !clip.opened; sequence: "Shift+Right"; onActivated: root.skip(1000) }
+    Shortcut { enabled: !picker.opened && !clip.opened; sequence: "Shift+Left"; onActivated: root.skip(-1000) }
+    Shortcut { enabled: !picker.opened && !clip.opened; sequence: "Shift+Right"; onActivated: root.skip(1000) }
     function toggle() { preview = false; player.playing ? player.pause() : player.play() }
-    Shortcut { enabled: !clip.opened; sequence: "Space"; onActivated: root.toggle() }
+    Shortcut { enabled: !picker.opened && !clip.opened; sequence: "Space"; onActivated: root.toggle() }
     FileDialog {
         id: openFile
         onAccepted: root.openLocal(selectedFile)
@@ -201,6 +203,7 @@ ApplicationWindow {
                 text: "Open download"
                 onClicked: { root.openLocal(root.downloaded); root.downloaded = "" }
             }
+            Button { text: "Find venue…"; onClicked: picker.open() }
             Button { text: "LiveBarn…"; onClicked: root.browseRequested() }
             Button { text: "Open blocks…"; enabled: !root.busy; onClicked: folder.open() }
             Button { text: "Open recording…"; enabled: !root.busy; onClicked: openFile.open() }
