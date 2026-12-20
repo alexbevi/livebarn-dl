@@ -97,6 +97,8 @@ def main():
             from downloads import BlockDownloads
             browser = Browser()
             browser.queue = BlockDownloads(browser, exporter)
+            window.retryBlock.connect(browser.queue.retry)
+            browser.queue.retryAvailable.connect(lambda value: window.setProperty("canRetry", value))
             browser.queue.status.connect(lambda text: window.setProperty("jobStatus", text))
             browser.recordingReady.connect(window.offerDownload)
             browser.downloadStatus.connect(lambda text: window.setProperty("downloadStatus", text))

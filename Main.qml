@@ -42,6 +42,8 @@ ApplicationWindow {
     signal checkDownload(bool submit)
     signal exportRecording(string camera, url target, int start, int stop, bool precise)
     signal cancelJob()
+    signal retryBlock()
+    property bool canRetry: false
     property string jobStatus: ""
     readonly property bool collecting: busy && !!online
     property string downloadStatus: ""
@@ -311,9 +313,13 @@ ApplicationWindow {
         background: Rectangle { color: "#1b2530"; radius: 8 }
         padding: 18
         ColumnLayout {
-            Label { text: root.jobStatus; Layout.minimumWidth: 370 }
-            ProgressBar { Layout.fillWidth: true; indeterminate: !root.progress; value: root.progress }
-            Button { text: "Cancel export"; onClicked: root.cancelJob() }
+            Label { text: root.jobStatus; Layout.preferredWidth: 420; wrapMode: Text.Wrap }
+            ProgressBar { visible: !root.canRetry; Layout.fillWidth: true; indeterminate: !root.progress; value: root.progress }
+            RowLayout {
+                Button { visible: root.canRetry; text: "Retry block"; onClicked: root.retryBlock() }
+                Button { visible: root.canRetry; text: "Open LiveBarn"; onClicked: root.browseRequested() }
+                Button { text: "Cancel export"; onClicked: root.cancelJob() }
+            }
         }
     }
     ColumnLayout {
