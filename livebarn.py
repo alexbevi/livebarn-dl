@@ -5,13 +5,14 @@ import tomllib
 from pathlib import Path
 
 from PySide6.QtCore import QUrl, Signal
-from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
+from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
 CONFIG = (Path.home() / ".config" / "rinkcut" / "config.toml" if getattr(sys, "frozen", False)
           else Path(__file__).with_name("config.toml"))
 SIGN_IN = "https://watch.livebarn.com/en/signin"
+PASSWORD = "https://auth.watch.livebarn.com/u/login/password"
 
 
 class Browser(QMainWindow):
@@ -94,23 +95,35 @@ class Browser(QMainWindow):
             self.statusBar().showMessage("Check config.toml or sign in manually.")
             return
 
-        if self.view.url().toString().split("?")[0] != SIGN_IN:
+        page_url = self.view.url()
+        page_url.setQuery(None)
+        page_url.setFragment(None)
+        url = page_url.toString()
+        if url not in (SIGN_IN, PASSWORD):
             self.statusBar().showMessage("Only available on the LiveBarn sign-in page.")
             return
+        field = "password" if url == PASSWORD else "email"
+        value = account.get(field)
+        if not isinstance(value, str) or not value:
+            self.on_filled(False)
+            return
 
-        # The site asks for email and password on separate screens. Never submit.
-        fields = {key: account.get(key, "") for key in ("email", "password")}
-        self.view.page().runJavaScript("""
+        # Recheck after navigation and never send both credentials to the email page.
+        script = """
             (() => {
                 if (location.origin + location.pathname !== %s) return false;
-                const input = document.querySelector('input[type=password], input[type=email]');
-                const value = (%s)[input?.type];
-                if (!input || !value) return false;
-                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+                const input = document.querySelector('input[type=%s]');
+                if (!input || !input.offsetWidth) return false;
+                if (input.type === 'password') {
+                    const user = input.form?.querySelector('input[name=username]');
+                    if (!user?.readOnly || user.value.toLowerCase() !== %s) return false;
+                }
+                input.value = %s;
                 input.dispatchEvent(new Event('input', {bubbles:true}));
                 return true;
             })()
-        """ % (json.dumps(SIGN_IN), json.dumps(fields)), self.on_filled)
+        """ % (json.dumps(url), field, json.dumps(account.get("email", "").lower()), json.dumps(value))
+        self.view.page().runJavaScript(script, QWebEngineScript.ApplicationWorld, self.on_filled)
 
     def on_filled(self, filled):
         self.statusBar().showMessage("Field filled." if filled else "Check config.toml or sign in manually.")
