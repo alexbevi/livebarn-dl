@@ -39,20 +39,19 @@ ApplicationWindow {
     property var incomplete: ({})
     readonly property bool partialBlock: !!online && !!incomplete[camera + block]
     signal releaseStream()
-    signal saveBlock()
     signal exportRecording(string camera, url target, int start, int stop)
     signal cancelJob()
     signal retryBlock()
     property bool canRetry: false
     property string jobStatus: ""
     property string exportError: ""
-    property string downloadStatus: ""
+    property bool previewReloadRequired: false
     function requireSignIn() {
         if (!online) return
         preview = false
         if (loadedCamera) pendingSeek = player.position
         loadedCamera = ""
-        downloadStatus = ""
+        previewReloadRequired = false
         player.stop()
         player.source = ""
         previewStatus = "Sign in to LiveBarn to resume this recording."
@@ -105,23 +104,6 @@ ApplicationWindow {
         requestActivate()
     }
     signal browseRequested()
-    signal folderRequested(url folder)
-    function folderReady(found) {
-        if (!found) {
-            result.text = "Expected files like 2026-12-19_18-00_Auto.mp4"
-            return
-        }
-        leavePreview()
-        startMs = -1
-        endMs = -1
-        result.text = ""
-        saved = ""
-        openBlock(0)
-    }
-    FolderDialog {
-        id: folder
-        onAccepted: root.folderRequested(selectedFolder)
-    }
     property url initialFile
     property var blocks: []
     property int block: 0
@@ -171,7 +153,7 @@ ApplicationWindow {
         if (online && blocks[index].instant == null) return
         preview = false
         if (online && block === index && loadedCamera === camera && player.seekable
-                && downloadStatus !== "reload" && player.error === MediaPlayer.NoError && !partialBlock) {
+                && !previewReloadRequired && player.error === MediaPlayer.NoError && !partialBlock) {
             player.position = seek
             preview = continueRange
             player.play()
@@ -182,7 +164,7 @@ ApplicationWindow {
         block = index
         if (online) {
             loadedCamera = ""
-            downloadStatus = ""
+            previewReloadRequired = false
             player.source = ""
             pendingSeek = seek
             preview = continueRange
@@ -571,7 +553,6 @@ ApplicationWindow {
             }
             Button { text: "Find venue…"; enabled: !root.busy; onClicked: picker.open() }
             Button { text: "LiveBarn…"; onClicked: root.browseRequested() }
-            Button { text: "Open blocks…"; enabled: !root.busy; onClicked: folder.open() }
             Button { text: "Open recording…"; enabled: !root.busy; onClicked: openFile.open() }
         }
         RowLayout {
@@ -787,54 +768,32 @@ ApplicationWindow {
                 }
             }
         }
-        RowLayout {
-            Button { enabled: root.canMark; text: "Set start   I"; onClicked: root.markStart() }
-            Label { text: root.startMs < 0 ? "--:--:--" : root.stamp(root.startMs) }
-            Item { Layout.preferredWidth: 20 }
-            Button { enabled: root.canMark; text: "Set end   O"; onClicked: root.markEnd() }
-            Label { text: root.endMs < 0 ? "--:--:--" : root.stamp(root.endMs) }
-            Item { Layout.fillWidth: true }
-            Label { text: root.marked ? root.clock(root.endMs - root.startMs) : ""; color: "#72ebc4" }
-            Button { enabled: root.canPreview; text: "Play selection"; onClicked: root.playRange() }
-        }
         Label {
             visible: !!root.gap || root.partialBlock
             text: root.partialBlock ? "Partial recording · " + root.clock(player.duration) + " available. Venue timing is unverified." : root.gap
             color: "#ffb780"
         }
-        RowLayout {
-            visible: !!root.online
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                color: "#c1cfdd"
-                text: ({
-                    "": "",
-                    checking: "Checking LiveBarn…",
-                    premium: "LiveBarn requires Premium for 30-minute downloads.",
-                    reload: "",
-                    camera: "LiveBarn changed camera. Reload this block to check again.",
-                    requested: "Waiting for LiveBarn. Open its window if confirmation is required.",
-                    exists: "File already exists. Choose another name.",
-                    saved: "Download complete.",
-                    stopped: "Download stopped.",
-                })[root.downloadStatus] ?? (root.downloadStatus.startsWith("Downloading ")
-                    ? root.downloadStatus : "Open LiveBarn to check download availability.")
-            }
-            Button {
-                text: "Save current block…"
-                visible: !root.marked && root.downloadStatus !== "reload"
-                enabled: !!root.loadedCamera && !root.busy && root.downloadStatus !== "checking"
-                         && !root.downloadStatus.startsWith("Downloading ")
-                onClicked: { root.downloadStatus = "checking"; root.saveBlock() }
-            }
+        Label {
+            id: result
+            visible: !!text
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: "#c1cfdd"
         }
         RowLayout {
-            Label { id: result; Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#c1cfdd" }
+            objectName: "selectionActions"
+            spacing: 8
+            Button { enabled: root.canMark; text: "Set start"; onClicked: root.markStart() }
+            Label { text: root.startMs < 0 ? "--:--:--" : root.stamp(root.startMs) }
+            Button { enabled: root.canMark; text: "Set end"; onClicked: root.markEnd() }
+            Label { text: root.endMs < 0 ? "--:--:--" : root.stamp(root.endMs) }
+            Item { Layout.fillWidth: true }
+            Label { visible: root.marked; text: root.clock(root.endMs - root.startMs); color: "#72ebc4" }
             Button {
-                visible: root.saved.toString() !== ""
-                text: "Play MP4"
-                onClicked: root.reviewSaved()
+                readonly property bool hasExport: root.saved.toString() !== ""
+                text: hasExport ? "Play MP4" : "Play selection"
+                enabled: hasExport || root.canPreview
+                onClicked: hasExport ? root.reviewSaved() : root.playRange()
             }
             Button {
                 visible: !root.busy

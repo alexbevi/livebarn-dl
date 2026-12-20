@@ -53,17 +53,6 @@ def main():
             browser.target.clear()
             browser.view.load(QUrl("https://watch.livebarn.com/en/venue"))
 
-    def save_block():
-        from playback import download_menu
-        choice = browser.recording
-
-        def checked(status):
-            if browser.recording is choice:
-                window.setProperty("downloadStatus", status or "unavailable")
-
-        download_menu(browser.view, choice, checked, submit=True,
-                      active=lambda: browser.recording is choice and not browser.queue.active)
-
     def export_recording(camera, target, start, stop):
         if browser.download:
             exporter.finished.emit(QUrl(), "Finish the current download first.")
@@ -148,32 +137,21 @@ def main():
             return
         window = engine.rootObjects()[0]
 
-        def open_folder(url):
-            files = recordings(Path(url.toLocalFile()))
-            if files:
-                exporter.blocks = files
-                window.setProperty("block", 0)
-                window.setProperty("endMs", -1)
-                window.setProperty("blocks", files)
-            window.folderReady(bool(files))
-
         window.exportRecording.connect(export_recording)
         window.cancelJob.connect(cancel)
-        window.saveBlock.connect(save_block)
         window.releaseStream.connect(release)
         window.extendRequested.connect(extend)
         window.blockRequested.connect(request_block)
-        window.folderRequested.connect(open_folder)
         window.browseRequested.connect(browse)
         window.recordingRequested.connect(browse)
         browser.queue = BlockDownloads(browser, exporter)
         window.retryBlock.connect(browser.queue.retry)
         browser.queue.retryAvailable.connect(lambda value: window.setProperty("canRetry", value))
         browser.queue.status.connect(window.exportStage)
+        browser.queue.previewMoved.connect(lambda: window.setProperty("previewReloadRequired", True))
         browser.queue.overallProgress.connect(lambda value: window.setProperty("downloadProgress", value))
         browser.queue.rate.connect(lambda value: window.setProperty("transferRate", value))
         browser.recordingReady.connect(window.offerDownload)
-        browser.downloadStatus.connect(lambda text: window.setProperty("downloadStatus", text))
         browser.playback.ready.connect(preview)
         browser.playback.message.connect(
             lambda text: None if browser.queue.active else window.setProperty("previewStatus", text))

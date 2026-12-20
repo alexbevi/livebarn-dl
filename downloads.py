@@ -20,6 +20,7 @@ class BlockDownloads(QObject):
     retryAvailable = Signal(bool)
     overallProgress = Signal(float)
     rate = Signal(float)
+    previewMoved = Signal()
 
     def __init__(self, browser, exporter):
         super().__init__(browser)
@@ -152,7 +153,7 @@ class BlockDownloads(QObject):
     def restore_preview(self):
         if self.browser.recording != self.preview:
             self.browser.set_recording(self.preview, load=False)
-            self.browser.downloadStatus.emit("reload")
+            self.previewMoved.emit()
 
     def cleanup(self):
         if not self.temp:
