@@ -1,0 +1,23 @@
+from unittest import TestCase
+
+from hls import clip_playlist
+
+
+class PlaylistTest(TestCase):
+    url = "https://vod.livebarn.com/auto/index.m3u8"
+    data = (b"#EXTM3U\n#EXT-X-TARGETDURATION:600\n"
+            b"#EXTINF:600,\n1.ts\n#EXTINF:600,\n2.ts?sig=example\n"
+            b"#EXTINF:600,\n3.ts\n#EXT-X-ENDLIST\n")
+
+    def test_only_overlapping_chunks(self):
+        data, offset, duration = clip_playlist(self.data, self.url, 605000, 1200000)
+        self.assertEqual((offset, duration), (5000, 600000))
+        self.assertEqual(data.count(b"#EXTINF"), 1)
+        self.assertIn(b"https://vod.livebarn.com/auto/2.ts?sig=example", data)
+
+    def test_refuse_incomplete_and_untrusted_sources(self):
+        for data in (self.data.split(b"#EXT-X-ENDLIST")[0],
+                     self.data.replace(b"1.ts", b"https://elsewhere.example/1.ts"),
+                     self.data.replace(b"600,", b"599,")):
+            with self.assertRaises(ValueError):
+                clip_playlist(data, self.url, 0, 1000)
