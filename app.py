@@ -36,11 +36,22 @@ def main():
             engine.setInitialProperties({"blocks": blocks})
         else:
             engine.setInitialProperties({"initialFile": QUrl.fromLocalFile(str(path))})
-    engine.rootContext().setContextProperty("exporter", Export(engine, blocks))
+    exporter = Export(engine, blocks)
+    engine.rootContext().setContextProperty("exporter", exporter)
     engine.load(Path(__file__).with_name("Main.qml"))
     if not engine.rootObjects():
         return 1
-    engine.rootObjects()[0].browseRequested.connect(browse)
+    window = engine.rootObjects()[0]
+
+    def open_folder(url):
+        files = recordings(Path(url.toLocalFile()))
+        if files:
+            exporter.blocks = files
+            window.setProperty("blocks", files)
+        window.folderReady(bool(files))
+
+    window.folderRequested.connect(open_folder)
+    window.browseRequested.connect(browse)
     return app.exec()
 
 

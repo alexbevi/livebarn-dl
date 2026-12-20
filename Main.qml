@@ -21,6 +21,22 @@ ApplicationWindow {
     palette.highlightedText: "#112c24"
     font.pixelSize: 14
     signal browseRequested()
+    signal folderRequested(url folder)
+    function folderReady(found) {
+        if (!found) {
+            result.text = "Expected files like 2026-12-19_18-00_Auto.mp4"
+            return
+        }
+        startMs = 0
+        endMs = -1
+        result.text = ""
+        saved = ""
+        openBlock(0)
+    }
+    FolderDialog {
+        id: folder
+        onAccepted: root.folderRequested(selectedFolder)
+    }
     property url initialFile
     property var blocks: []
     property int block: 0
@@ -46,6 +62,8 @@ ApplicationWindow {
         return clock((ms + start[0]*3600000 + start[1]*60000) % 86400000)
     }
     function openLocal(file) {
+        result.text = ""
+        saved = ""
         preview = false
         startMs = 0
         endMs = -1
@@ -163,7 +181,8 @@ ApplicationWindow {
             Label { text: "◩  Rinkcut"; font.bold: true; font.pixelSize: 20; color: "#72ebc4" }
             Item { Layout.fillWidth: true }
             Button { text: "LiveBarn…"; onClicked: root.browseRequested() }
-            Button { text: "Open recording…"; onClicked: openFile.open() }
+            Button { text: "Open blocks…"; enabled: !root.busy; onClicked: folder.open() }
+            Button { text: "Open recording…"; enabled: !root.busy; onClicked: openFile.open() }
         }
         RowLayout {
             visible: root.grouped
