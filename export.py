@@ -92,13 +92,13 @@ class Export(QObject):
         except ValueError as exc:
             self.finished.emit(QUrl(), str(exc))
             return
-        self.run(paths, target, offset, stop - start, precise)
+        self.run(paths, target, offset, stop - start, precise, full_blocks=True)
 
     @Slot(QUrl, QUrl, int, int, bool)
     def save(self, source, target, start, stop, precise):
         self.run([Path(source.toLocalFile())], target, start, stop - start, precise)
 
-    def run(self, paths, target, start, length, precise):
+    def run(self, paths, target, start, length, precise, *, full_blocks=False):
         if self.temp:
             return
         self.output = Path(target.toLocalFile())
@@ -119,7 +119,7 @@ class Export(QObject):
         self.precise = precise
         self.paths = paths
         self.cancelled = False
-        self.pending = list(reversed(paths)) if len(paths) > 1 else []
+        self.pending = list(reversed(paths)) if full_blocks or len(paths) > 1 else []
         self.length = length
         self.next_input()
 
@@ -131,7 +131,7 @@ class Export(QObject):
                 "-v", "error", "-show_entries", f"stream={fields}:format=duration",
                 "-of", "json", str(self.pending[-1])])
             return
-        if self.parts and self.precise:
+        if len(self.parts) > 1 and self.precise:
             source = normalized_inputs(self.parts, self.start, self.length)
         else:
             source = []
