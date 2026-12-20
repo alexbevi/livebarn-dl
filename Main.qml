@@ -661,12 +661,23 @@ ApplicationWindow {
         }
         RowLayout {
             Button { text: player.playing ? "Pause" : "Play"; onClicked: root.toggle() }
-            Label { text: root.clock(player.position) }
+            Label { text: root.clock(scrubber.pressed ? scrubber.valueAt(scrubber.position) : player.position) }
             Slider {
+                id: scrubber
+                objectName: "previewScrubber"
                 Layout.fillWidth: true
                 to: Math.max(1, player.duration)
                 value: player.position
-                onMoved: { root.preview = false; player.position = value }
+                live: !root.online
+                function seek() {
+                    const target = Math.round(valueAt(position))
+                    if (target === player.position) return
+                    root.preview = false
+                    player.position = target
+                }
+                // Remote seeks can fetch new chunks. Drag the thumb freely before seeking.
+                onMoved: if (live || !pressed) seek()
+                onPressedChanged: if (!live && !pressed) seek()
             }
             Label { text: root.clock(player.duration) }
             Label { visible: root.grouped && !root.partialBlock; text: "Venue   " + root.stamp(root.positionMs); color: "#72ebc4" }
