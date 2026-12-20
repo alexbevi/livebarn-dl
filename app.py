@@ -25,7 +25,7 @@ def main():
 
     app.setApplicationName("Rinkcut")
     engine = QQmlApplicationEngine()
-    engine.rootContext().setContextProperty("exporter", Export(engine))
+    blocks = []
     if len(sys.argv) > 1:
         path = Path(sys.argv[1]).resolve()
         if path.is_dir():
@@ -36,6 +36,7 @@ def main():
             engine.setInitialProperties({"blocks": blocks})
         else:
             engine.setInitialProperties({"initialFile": QUrl.fromLocalFile(str(path))})
+    engine.rootContext().setContextProperty("exporter", Export(engine, blocks))
     engine.load(Path(__file__).with_name("Main.qml"))
     if not engine.rootObjects():
         return 1

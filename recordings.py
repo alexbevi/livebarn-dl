@@ -29,3 +29,14 @@ def recordings(folder: Path):
                            **slots.get(start, {})))
         start += timedelta(minutes=30)
     return result
+
+
+def selection(blocks, camera, start, stop):
+    if camera not in ("Auto", "Panoramic") or not 0 <= start < stop <= len(blocks) * BLOCK_MS:
+        raise ValueError("Invalid recording selection.")
+    paths = []
+    for block in blocks[start // BLOCK_MS:(stop - 1) // BLOCK_MS + 1]:
+        if camera not in block:
+            raise ValueError(f"{camera} missing at {block['time']}")
+        paths.append(Path(block[camera].toLocalFile()))
+    return paths, start % BLOCK_MS

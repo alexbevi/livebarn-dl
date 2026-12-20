@@ -117,7 +117,10 @@ ApplicationWindow {
             root.busy = true
             root.saved = ""
             result.text = ""
-            exporter.save(player.source, selectedFile, root.startMs, root.stopMs, precise.checked)
+            if (root.grouped)
+                exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.stopMs, precise.checked)
+            else
+                exporter.save(player.source, selectedFile, root.startMs, root.stopMs, precise.checked)
         }
     }
     Connections {
@@ -248,7 +251,7 @@ ApplicationWindow {
             Button {
                 visible: !root.busy
                 text: "Export MP4"
-                enabled: !root.busy && player.duration > 0 && !root.gap && !root.grouped
+                enabled: !root.busy && player.duration > 0 && !root.gap
                 highlighted: true
                 onClicked: saveFile.open()
             }

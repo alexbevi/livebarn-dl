@@ -5,11 +5,23 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QUrl, Signal, Slot
 
+from recordings import selection
 
-def cut_args(source, start, length, precise):
+
+def playlist(paths):
+    lines = []
+    for path in paths:
+        if "\n" in str(path) or "\r" in str(path):
+            raise ValueError("Rename the folder to remove line breaks.")
+        escaped = path.as_posix().replace("'", "'\\''")
+        lines.append(f"file '{escaped}'\nduration 1800\n")
+    return "".join(lines)
+
+
+def cut_args(source, length, precise):
     codec = (["-c:v", "libx264", "-crf", "18", "-preset", "medium",
               "-c:a", "aac", "-b:a", "192k"] if precise else ["-c", "copy"])
-    return ["-ss", str(start / 1000), "-i", source, "-t", str(length / 1000),
+    return [*source, "-t", str(length / 1000),
             "-map", "0:v:0", "-map", "0:a:0?", *codec, "-movflags", "+faststart"]
 
 
@@ -17,20 +29,33 @@ class Export(QObject):
     progress = Signal(float)
     finished = Signal(QUrl, str)
 
-    def __init__(self, parent):
+    def __init__(self, parent, blocks=()):
         super().__init__(parent)
+        self.blocks = blocks
         self.process = QProcess(self)
         self.process.finished.connect(self.complete)
         self.process.errorOccurred.connect(self.error)
         self.process.readyReadStandardOutput.connect(self.read_progress)
         self.temp = None
 
+    @Slot(str, QUrl, int, int, bool)
+    def saveBlocks(self, camera, target, start, stop, precise):
+        try:
+            paths, offset = selection(self.blocks, camera, start, stop)
+        except ValueError as exc:
+            self.finished.emit(QUrl(), str(exc))
+            return
+        self.run(paths, target, offset, stop - start, precise)
+
     @Slot(QUrl, QUrl, int, int, bool)
     def save(self, source, target, start, stop, precise):
+        self.run([Path(source.toLocalFile())], target, start, stop - start, precise)
+
+    def run(self, paths, target, start, length, precise):
         if self.temp:
             return
         self.output = Path(target.toLocalFile())
-        if not source.isLocalFile() or not target.isLocalFile() or stop <= start:
+        if not target.isLocalFile() or length <= 0 or not all(p.is_file() for p in paths):
             self.finished.emit(QUrl(), "Choose a local video and a valid selection.")
             return
         if self.output.exists():
@@ -42,10 +67,21 @@ class Export(QObject):
             self.finished.emit(QUrl(), "Cannot write to that folder.")
             return
         self.partial = Path(self.temp.name) / "clip.mp4"
-        args = cut_args(source.toLocalFile(), start, stop - start, precise)
+        source = ["-ss", str(start / 1000)]
+        if len(paths) == 1:
+            source.extend(["-i", str(paths[0])])
+        else:
+            manifest = self.partial.with_suffix(".ffconcat")
+            try:
+                manifest.write_text(playlist(paths), encoding="utf8")
+            except (OSError, ValueError):
+                self.finish("Cannot prepare the recording list.")
+                return
+            source.extend(["-f", "concat", "-safe", "0", "-i", str(manifest)])
+        args = cut_args(source, length, precise)
         self.cancelled = False
         self.checking = False
-        self.length = stop - start
+        self.length = length
         self.process.start("ffmpeg", ["-progress", "pipe:1", "-v", "error", "-nostdin", "-n", *args, str(self.partial)])
 
     @Slot()
@@ -85,6 +121,9 @@ class Export(QObject):
             seconds = float(bytes(self.process.readAllStandardOutput()))
             if not math.isfinite(seconds) or seconds <= 0:
                 raise ValueError
+            if abs(seconds - self.length / 1000) > 3:
+                self.finish("Unexpected export length. Check the blocks or use precise cuts.")
+                return
         except ValueError:
             self.finish("No readable video in the exported MP4.")
             return
