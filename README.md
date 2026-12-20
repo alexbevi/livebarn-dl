@@ -8,6 +8,8 @@ uv pip install -r requirements.txt
 .venv/bin/python app.py
 ```
 
+Minimal Ubuntu 24.04 installs may also need `libxkbfile1 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0` for Qt. Building with Ubuntu’s Python also needs `libpython3.12` and `binutils`.
+
 On Windows use `.venv\Scripts\python.exe`. For a four-block demo run `.venv/bin/python demo.py`, then `.venv/bin/python app.py .demo`.
 
 **Open blocks** reads half-hour MP4s named `2026-12-19_18-00_Auto.mp4` or `2026-12-19_18-00_Panoramic.mp4`. Use one folder per rink surface. Camera and venue times come from the filenames.
