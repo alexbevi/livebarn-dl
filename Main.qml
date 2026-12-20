@@ -45,6 +45,7 @@ ApplicationWindow {
     signal retryBlock()
     property bool canRetry: false
     property string jobStatus: ""
+    property string exportError: ""
     readonly property bool collecting: busy && !!online
     property string downloadStatus: ""
     function requireSignIn() {
@@ -224,7 +225,7 @@ ApplicationWindow {
         preview = true
         player.play()
     }
-    readonly property bool playbackKeys: !collecting && !picker.visible && !clip.visible
+    readonly property bool playbackKeys: !exportError && !collecting && !picker.visible && !clip.visible
                                          && !previewDate.calendarOpen && !rink.popup.visible
     Shortcut { enabled: root.playbackKeys && player.seekable; sequence: "I"; onActivated: root.markStart() }
     Shortcut { enabled: root.playbackKeys && player.seekable; sequence: "O"; onActivated: root.markEnd() }
@@ -275,7 +276,8 @@ ApplicationWindow {
     }
     function saveSelection(selectedFile) {
         if (!marked || gap || busy) return
-        root.progress = 0
+        root.progress = -1
+        root.exportError = ""
         root.busy = true
         root.saved = ""
         result.text = ""
@@ -302,6 +304,7 @@ ApplicationWindow {
             root.saved = file
             result.text = message || "Saved"
             if (file.toString()) root.reviewSaved()
+            else if (!message.endsWith("Export cancelled.")) root.exportError = message
         }
     }
     MediaPlayer {
@@ -338,15 +341,50 @@ ApplicationWindow {
     }
     Popup {
         anchors.centerIn: parent
-        visible: root.collecting
+        visible: root.collecting || !!root.exportError
         modal: true
+        focus: true
         closePolicy: Popup.NoAutoClose
         background: Rectangle { color: "#1b2530"; radius: 8 }
-        padding: 18
+        padding: 24
         ColumnLayout {
-            Label { text: root.jobStatus; Layout.preferredWidth: 420; wrapMode: Text.Wrap }
-            ProgressBar { visible: !root.canRetry; Layout.fillWidth: true; indeterminate: !root.progress; value: root.progress }
+            spacing: 14
+            Label {
+                text: root.exportError ? "Export stopped" : root.canRetry ? "Export paused" : "Exporting MP4"
+                font.pixelSize: 20
+                font.bold: true
+                color: root.exportError || root.canRetry ? "#ffb780" : "#72ebc4"
+            }
+            Label {
+                Layout.preferredWidth: 440
+                wrapMode: Text.Wrap
+                text: root.marked ? root.stamp(root.startMs) + " – " + root.stamp(root.endMs)
+                    + "   ·   " + root.clock(root.endMs - root.startMs) : ""
+            }
+            Label {
+                Layout.preferredWidth: 440
+                wrapMode: Text.Wrap
+                text: root.exportError || root.jobStatus
+            }
+            Label {
+                visible: !!root.exportError
+                text: "No MP4 was saved. Your selection is still marked."
+                color: "#c1cfdd"
+            }
+            ProgressBar {
+                visible: root.collecting && !root.canRetry
+                Layout.fillWidth: true
+                indeterminate: root.progress < 0
+                value: Math.max(0, root.progress)
+            }
+            Button {
+                visible: !!root.exportError
+                text: "Back to selection"
+                Layout.alignment: Qt.AlignRight
+                onClicked: root.exportError = ""
+            }
             RowLayout {
+                visible: root.collecting
                 Layout.fillWidth: true
                 Button { visible: root.canRetry; text: "Retry block"; onClicked: root.retryBlock() }
                 Button { visible: root.canRetry; text: "Open LiveBarn"; onClicked: root.browseRequested() }
@@ -629,7 +667,7 @@ ApplicationWindow {
             }
             Button {
                 visible: root.busy
-                text: "Cancel " + Math.floor(root.progress * 100) + "%"
+                text: root.progress < 0 ? "Cancel export" : "Cancel " + Math.floor(root.progress * 100) + "%"
                 onClicked: root.cancelJob()
             }
             Button {
