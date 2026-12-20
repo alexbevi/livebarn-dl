@@ -1,7 +1,17 @@
 # Rinkcut
 
-With Python 3.12 and FFmpeg on PATH, run `uv run --with-requirements requirements.txt python app.py`. Pass an MP4 path to open it directly. Space toggles playback.
+Install Python 3.12, uv and FFmpeg (including ffprobe). From the project folder run
 
-**LiveBarn** opens the official site. Sign in manually or copy `config.example.toml` to `config.toml` and use **Fill sign-in field** on each screen. The local file stores plaintext credentials. Keep it private.
+```sh
+uv venv --python 3.12
+uv pip install -r requirements.txt
+.venv/bin/python app.py
+```
 
-For a four-block demo, run `python demo.py` followed by `python app.py .demo` in the activated environment. To use your own half-hour MP4s, pass a folder for one rink surface with files named like `2026-12-19_18-00_Auto.mp4` or `2026-12-19_18-00_Panoramic.mp4`.
+On Windows use `.venv\Scripts\python.exe`. For a four-block demo run `.venv/bin/python demo.py`, then `.venv/bin/python app.py .demo`.
+
+**Open blocks** reads half-hour MP4s named `2026-12-19_18-00_Auto.mp4` or `2026-12-19_18-00_Panoramic.mp4`. Use one folder per rink surface. Camera and venue times come from the filenames.
+
+Pick a camera. Scrub inside a block or click the lower timeline to jump between blocks. Space pauses, Shift+Left/Right moves one second, and I/O mark the start and end. Choose **Precise cuts** for exact timing.
+
+**LiveBarn** opens the official site. Sign in manually or copy [config.example.toml](config.example.toml) to `config.toml` and use **Fill sign-in field** on each screen. Keep the plaintext file private. Automatic recording discovery is still pending.

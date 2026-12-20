@@ -121,6 +121,12 @@ ApplicationWindow {
         return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
             .map(x => String(x).padStart(2, "0")).join(":")
     }
+    function skip(ms) {
+        preview = false
+        player.position = Math.max(0, Math.min(player.duration, player.position + ms))
+    }
+    Shortcut { enabled: !clip.opened; sequence: "Shift+Left"; onActivated: root.skip(-1000) }
+    Shortcut { enabled: !clip.opened; sequence: "Shift+Right"; onActivated: root.skip(1000) }
     function toggle() { preview = false; player.playing ? player.pause() : player.play() }
     Shortcut { enabled: !clip.opened; sequence: "Space"; onActivated: root.toggle() }
     FileDialog {
@@ -246,6 +252,8 @@ ApplicationWindow {
         }
         RowLayout {
             Button { text: player.playing ? "Pause" : "Play"; onClicked: root.toggle() }
+            Button { text: "−5s"; onClicked: root.skip(-5000) }
+            Button { text: "+5s"; onClicked: root.skip(5000) }
             Label { text: root.clock(player.position) }
             Slider {
                 Layout.fillWidth: true
@@ -254,6 +262,45 @@ ApplicationWindow {
                 onMoved: { root.preview = false; player.position = value }
             }
             Label { text: root.clock(player.duration) }
+            Label { visible: root.grouped; text: "Venue   " + root.stamp(root.positionMs); color: "#72ebc4" }
+        }
+        Rectangle {
+            visible: root.grouped
+            Layout.fillWidth: true
+            implicitHeight: 14
+            radius: 3
+            color: "#26323f"
+            Rectangle {
+                x: parent.width * root.startMs / Math.max(1, root.totalMs)
+                width: parent.width * (root.stopMs - root.startMs) / Math.max(1, root.totalMs)
+                height: parent.height
+                color: root.gap ? "#b67542" : "#388876"
+                radius: 3
+            }
+            Repeater {
+                model: root.blocks.length
+                Rectangle {
+                    required property int index
+                    x: index * parent.width / Math.max(1, root.blocks.length)
+                    width: 2
+                    height: parent.height
+                    color: "#12171e"
+                }
+            }
+            Rectangle {
+                x: parent.width * root.positionMs / Math.max(1, root.totalMs)
+                width: 2
+                height: parent.height
+                color: "white"
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: mouse => {
+                    const ms = Math.min(root.totalMs - 1, Math.floor(mouse.x / width * root.totalMs))
+                    root.openBlock(Math.floor(ms / root.blockMs), ms % root.blockMs)
+                }
+            }
         }
         RowLayout {
             enabled: player.seekable && player.duration > 0
