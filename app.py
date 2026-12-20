@@ -1,13 +1,25 @@
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 
 def main():
-    app = QGuiApplication(sys.argv)
+    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
+    app = QApplication(sys.argv)
+    browser = None
+
+    def browse():
+        nonlocal browser
+        if browser is None:
+            from livebarn import Browser
+            browser = Browser()
+        browser.show()
+        browser.raise_()
+        browser.activateWindow()
+
     app.setApplicationName("Rinkcut")
     engine = QQmlApplicationEngine()
     if len(sys.argv) > 1:
@@ -15,6 +27,7 @@ def main():
     engine.load(Path(__file__).with_name("Main.qml"))
     if not engine.rootObjects():
         return 1
+    engine.rootObjects()[0].browseRequested.connect(browse)
     return app.exec()
 
 

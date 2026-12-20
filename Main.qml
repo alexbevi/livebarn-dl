@@ -20,6 +20,7 @@ ApplicationWindow {
     palette.highlight: "#72ebc4"
     palette.highlightedText: "#112c24"
     font.pixelSize: 14
+    signal browseRequested()
     property url initialFile
     property int startMs: 0
     property int endMs: -1
@@ -71,6 +72,7 @@ ApplicationWindow {
         RowLayout {
             Label { text: "◩  Rinkcut"; font.bold: true; font.pixelSize: 20; color: "#72ebc4" }
             Item { Layout.fillWidth: true }
+            Button { text: "LiveBarn…"; onClicked: root.browseRequested() }
             Button { text: "Open recording…"; onClicked: openFile.open() }
         }
         Rectangle {
