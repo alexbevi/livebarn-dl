@@ -184,18 +184,23 @@ ApplicationWindow {
     function markEnd() {
         if (!partialBlock && player.seekable && positionMs > Math.max(0, startMs) && positionMs <= totalMs) endMs = positionMs
     }
-    function playRange() {
+    function playRange(fromMs = startMs) {
         if (!canPreview) return
         if (grouped) {
-            openBlock(first, startMs % blockMs, true)
+            openBlock(Math.floor(fromMs / blockMs), fromMs % blockMs, true)
             return
         }
-        player.position = startMs
+        player.position = fromMs
         preview = true
         player.play()
     }
     Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened && player.seekable; sequence: "I"; onActivated: root.markStart() }
     Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened && player.seekable; sequence: "O"; onActivated: root.markEnd() }
+    Shortcut {
+        enabled: root.canPreview && !picker.opened && !clip.opened && player.seekable
+        sequence: "Shift+O"
+        onActivated: root.playRange(Math.max(root.startMs, root.endMs - 5000))
+    }
     function clock(ms) {
         const s = Math.floor(ms / 1000)
         return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
@@ -287,6 +292,7 @@ ApplicationWindow {
             if (root.preview && root.positionMs >= root.endMs) {
                 root.preview = false
                 pause()
+                if (player.position > root.endMs - root.offset) player.position = root.endMs - root.offset
             }
         }
     }
