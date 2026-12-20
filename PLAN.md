@@ -13,11 +13,17 @@ Open [the interactive study](review.html). The top strip jumps between mock scre
 - **Picking the cut** — Clicking the track seeks without changing the range. Dragging a handle previews that boundary. Add five-second skips, keyboard nudging and a shortcut to play the final five seconds. Keep source playback independent of selection playback. Use one continuous time axis across files. Shade gaps and identify the missing local interval before export. Never silently shorten a game.
 - **Saving** — Suggest Videos / venue - surface - date - start - camera.mp4 with a native Save dialog. Fast copy warns that endpoints may move. Precise re-encodes. Keep the selection after cancel, sign-in expiry or failure. Show the failing interval and a useful retry action. On success open the local file at zero with duration, Show in folder and Edit selection.
 
-## First dependency to prove
+## LiveBarn access
 
 [LiveBarn](https://www.livebarn.com/features) describes 30-day VOD access, auto and panoramic views, and 30-second or 30-minute downloads. Those product options do not establish recording boundaries, programmatic access, or permission for arbitrary exports. Check the [terms](https://www.livebarn.com/terms-of-use) and the account’s available download controls. Scope this to authorized personal use. No publishing, access-control workarounds or automatic purchases.
 
-In one authorized session, verify login, session reuse after restart, sign-out, venue and surface identifiers, timezone, recording start and duration, camera availability, and the supported playback and download paths. Compare two adjacent recordings against visible events in the official player. Check whether preview and export share a timebase and whether URLs expire. Keep a redacted field map and observations only. If only fixed downloads are available, use the permitted blocks and trim locally. If no supported integration is available, offer import of official downloads and flag automatic retrieval as unresolved. Import alone does not meet the original goal.
+### macOS checkpoint · 2026-12-20
+
+- **Local playback** on macOS 26.7.3 with Qt 6.10.3 and its FFmpeg backend. In one run of the [sync fixture](demo_sync.py), first frame and seek took 293 ms and 158 ms for MP4, 318 ms and 149 ms for local HLS.
+- **Live preview** uses the surface ID, venue-local date and half-hour, and selected camera. The venue ID identifies a recent rink. Two adjacent Auto recordings each played at 1080p for a reported 1,800 seconds. Decoded timestamps matched seeks to 05:00 and 25:00. Session restore and sign-out worked across restarts.
+- **Export** uses LiveBarn’s download menu. The test account showed Premium only. Checking the open block first reduced that response from 5.0 s to 0.3 s in one comparison. The four-block 110-minute export used simulated downloads.
+
+With enabled downloads, compare a visible play on either side of a join against the official player and exported MP4, and repeat after session expiry. Keep credentials and signed URLs out of reports.
 
 ## Desktop architecture
 
