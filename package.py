@@ -11,5 +11,6 @@ if __name__ == "__main__":
         "--add-data", "../SavedClip.qml:.",
         "--add-data", "../VenuePicker.qml:.",
         "--add-data", "../RecordingDate.qml:.",
+        "--add-data", "../RinkButton.qml:.",
         "app.py",
     ])

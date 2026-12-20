@@ -3,12 +3,13 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Button {
+RinkButton {
     id: field
     required property var dates
     required property string selected
     readonly property bool calendarOpen: calendar.visible
     signal picked(string day)
+    glyph: "calendar"
     text: selected + "   ▾"
     Accessible.name: "Recording date " + selected
     onClicked: {

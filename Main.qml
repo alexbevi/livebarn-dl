@@ -22,7 +22,7 @@ ApplicationWindow {
     minimumWidth: 760
     minimumHeight: 560
     title: "Rinkcut"
-    color: "#12171e"
+    color: "#101720"
     palette.windowText: "#eff4fc"
     palette.text: "#eff4fc"
     palette.buttonText: "#eff4fc"
@@ -520,19 +520,20 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.fillWidth: true
-                Button {
+                RinkButton {
                     objectName: "exportDetailsToggle"
                     flat: true
+                    glyph: "list"
                     text: root.showExportDetails ? "Hide details" : "Show details"
                     onClicked: root.showExportDetails = !root.showExportDetails
                 }
                 Item { Layout.fillWidth: true }
-                Button { visible: root.canRetry; text: "Open LiveBarn"; onClicked: root.browseRequested() }
-                Button { visible: root.busy; text: "Cancel export"; onClicked: root.cancelJob() }
-                Button { visible: root.canRetry; highlighted: true; text: "Retry block"; onClicked: root.retryBlock() }
-                Button {
+                RinkButton { visible: root.canRetry; glyph: "external"; text: "Open LiveBarn"; onClicked: root.browseRequested() }
+                RinkButton { visible: root.busy; glyph: "close"; text: "Cancel export"; onClicked: root.cancelJob() }
+                RinkButton { visible: root.canRetry; highlighted: true; glyph: "retry"; text: "Retry block"; onClicked: root.retryBlock() }
+                RinkButton {
                     visible: !!root.exportError
-                    text: "Back to selection"
+                    glyph: "back"; text: "Back to selection"
                     onClicked: root.exportError = ""
                 }
             }
@@ -545,15 +546,15 @@ ApplicationWindow {
         RowLayout {
             Label { text: "◩  Rinkcut"; font.bold: true; font.pixelSize: 20; color: "#72ebc4" }
             Item { Layout.fillWidth: true }
-            Button {
+            RinkButton {
                 visible: !!root.downloaded.toString()
                 enabled: !root.busy
-                text: "Open download"
+                glyph: "file"; text: "Open download"
                 onClicked: { root.openLocal(root.downloaded); root.downloaded = "" }
             }
-            Button { text: "Find venue…"; enabled: !root.busy; onClicked: picker.open() }
-            Button { text: "LiveBarn…"; onClicked: root.browseRequested() }
-            Button { text: "Open recording…"; enabled: !root.busy; onClicked: openFile.open() }
+            RinkButton { glyph: "search"; text: "Find venue…"; enabled: !root.busy; onClicked: picker.open() }
+            RinkButton { glyph: "external"; text: "LiveBarn…"; onClicked: root.browseRequested() }
+            RinkButton { glyph: "file"; text: "Open recording…"; enabled: !root.busy; onClicked: openFile.open() }
         }
         RowLayout {
             visible: !!root.online
@@ -577,8 +578,25 @@ ApplicationWindow {
                 textRole: "name"
                 currentIndex: model.findIndex(s => s.id === root.online?.surfaceId)
                 displayText: root.online?.surface ?? ""
+                hoverEnabled: true
+                ToolTip.visible: hovered && contentItem.truncated
+                ToolTip.text: displayText
+                ToolTip.delay: 500
                 enabled: !root.busy && count > 1
-                Layout.preferredWidth: 190
+                Layout.preferredWidth: 206
+                background: Rectangle {
+                    implicitHeight: 36
+                    radius: 7
+                    color: rink.down ? "#324456" : "#1d2936"
+                    border.color: rink.visualFocus ? "#72ebc4" : "#2d3c4c"
+                }
+                contentItem: Label {
+                    leftPadding: 10
+                    rightPadding: rink.enabled ? 26 : 10
+                    text: rink.displayText
+                    elide: Text.ElideRight
+                    verticalAlignment: Text.AlignVCenter
+                }
                 delegate: ItemDelegate {
                     required property var modelData
                     width: rink.width
@@ -608,7 +626,7 @@ ApplicationWindow {
             }
             Repeater {
                 model: root.online?.cameras ?? ["Auto", "Panoramic"]
-                Button {
+                RinkButton {
                     required property string modelData
                     text: modelData
                     highlighted: root.camera === modelData
@@ -617,18 +635,18 @@ ApplicationWindow {
             }
             ListView {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 42
+                Layout.preferredHeight: 36
                 orientation: ListView.Horizontal
                 clip: true
                 spacing: 6
                 model: root.blocks
                 currentIndex: root.block
                 onCountChanged: if (root.online && count > 4) positionViewAtEnd()
-                delegate: Button {
+                delegate: RinkButton {
                     required property var modelData
                     required property int index
                     width: 108
-                    height: 40
+                    height: 36
                     text: modelData.time + (root.issue(index) ? " · gap"
                         : index === root.first ? " · in" : index === root.last ? " · out"
                         : root.marked && index > root.first && index < root.last ? " · full" : "")
@@ -637,9 +655,9 @@ ApplicationWindow {
                     onClicked: root.openBlock(index)
                 }
             }
-            Button {
+            RinkButton {
                 visible: !!root.online
-                text: "+30 min"
+                glyph: "plus"; text: "+30 min"
                 onClicked: root.extendRequested()
             }
         }
@@ -647,7 +665,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: "#080c11"
-            radius: 8
+            radius: 10
             VideoOutput { id: video; anchors.fill: parent }
             Label {
                 anchors.centerIn: parent
@@ -656,7 +674,7 @@ ApplicationWindow {
             }
         }
         RowLayout {
-            Button { text: player.playing ? "Pause" : "Play"; onClicked: root.toggle() }
+            RinkButton { glyph: player.playing ? "pause" : "play"; text: player.playing ? "Pause" : "Play"; onClicked: root.toggle() }
             Label { text: root.clock(scrubber.pressed ? scrubber.valueAt(scrubber.position) : player.position) }
             Slider {
                 id: scrubber
@@ -665,6 +683,29 @@ ApplicationWindow {
                 to: Math.max(1, player.duration)
                 value: player.position
                 live: !root.online
+                background: Rectangle {
+                    x: scrubber.leftPadding
+                    y: scrubber.topPadding + (scrubber.availableHeight - height) / 2
+                    width: scrubber.availableWidth
+                    implicitHeight: 5
+                    radius: 3
+                    color: "#293849"
+                    Rectangle {
+                        width: parent.width * scrubber.visualPosition
+                        height: parent.height
+                        radius: parent.radius
+                        color: "#72ebc4"
+                    }
+                }
+                handle: Rectangle {
+                    x: scrubber.leftPadding + scrubber.visualPosition * (scrubber.availableWidth - width)
+                    y: scrubber.topPadding + (scrubber.availableHeight - height) / 2
+                    implicitWidth: 14
+                    implicitHeight: 14
+                    radius: 7
+                    color: scrubber.pressed ? "#b7f9e5" : "#eff4fc"
+                    border.color: scrubber.visualFocus ? "#72ebc4" : "#314356"
+                }
                 function seek() {
                     const target = Math.round(valueAt(position))
                     if (target === player.position) return
@@ -783,23 +824,25 @@ ApplicationWindow {
         RowLayout {
             objectName: "selectionActions"
             spacing: 8
-            Button { enabled: root.canMark; text: "Set start"; onClicked: root.markStart() }
+            RinkButton { enabled: root.canMark; glyph: "start"; text: "Set start"; shortcutHint: "Set start (I)"; onClicked: root.markStart() }
             Label { text: root.startMs < 0 ? "--:--:--" : root.stamp(root.startMs) }
-            Button { enabled: root.canMark; text: "Set end"; onClicked: root.markEnd() }
+            RinkButton { enabled: root.canMark; glyph: "end"; text: "Set end"; shortcutHint: "Set end (O)"; onClicked: root.markEnd() }
             Label { text: root.endMs < 0 ? "--:--:--" : root.stamp(root.endMs) }
             Item { Layout.fillWidth: true }
             Label { visible: root.marked; text: root.clock(root.endMs - root.startMs); color: "#72ebc4" }
-            Button {
+            RinkButton {
                 readonly property bool hasExport: root.saved.toString() !== ""
+                glyph: "play"
                 text: hasExport ? "Play MP4" : "Play selection"
                 enabled: hasExport || root.canPreview
                 onClicked: hasExport ? root.reviewSaved() : root.playRange()
             }
-            Button {
+            RinkButton {
                 visible: !root.busy
+                glyph: "export"
                 text: "Export MP4"
                 enabled: root.marked && !root.busy && !root.gap
-                highlighted: true
+                primary: true
                 onClicked: {
                     const target = root.suggestedFile()
                     saveFile.currentFolder = target.toString().replace(/[^/]+$/, "")

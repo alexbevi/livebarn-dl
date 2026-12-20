@@ -53,7 +53,7 @@ Popup {
         spacing: 12
         RowLayout {
             Label { text: "Find a venue"; font.pixelSize: 20; font.bold: true; Layout.fillWidth: true }
-            Button { text: "Close"; onClicked: picker.close() }
+            RinkButton { glyph: "close"; text: "Close"; onClicked: picker.close() }
         }
         TextField {
             id: query
@@ -70,7 +70,7 @@ Popup {
         RowLayout {
             visible: !picker.results.length
             Label { text: picker.message || "No matching venues"; Layout.fillWidth: true }
-            Button { text: "Retry"; visible: !!picker.message && !picker.message.endsWith("…"); onClicked: picker.load() }
+            RinkButton { glyph: "retry"; text: "Retry"; visible: !!picker.message && !picker.message.endsWith("…"); onClicked: picker.load() }
         }
         ListView {
             id: list
@@ -136,7 +136,9 @@ Popup {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
             }
-            Button {
+            RinkButton {
+                glyph: "external"
+                primary: true
                 text: "Continue to LiveBarn"
                 enabled: !!cameras.currentText && picker.validTime
                 onClicked: picker.choose()

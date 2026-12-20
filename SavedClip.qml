@@ -35,7 +35,7 @@ Popup {
         }
         VideoOutput { id: video; Layout.fillWidth: true; Layout.fillHeight: true }
         RowLayout {
-            Button { text: player.playing ? "Pause" : "Play"; onClicked: player.playing ? player.pause() : player.play() }
+            RinkButton { glyph: player.playing ? "pause" : "play"; text: player.playing ? "Pause" : "Play"; onClicked: player.playing ? player.pause() : player.play() }
             Label { text: clip.clock(player.position) + " / " + clip.clock(player.duration) }
             Slider {
                 Layout.fillWidth: true
@@ -43,11 +43,11 @@ Popup {
                 value: player.position
                 onMoved: player.position = value
             }
-            Button {
-                text: "Open folder"
+            RinkButton {
+                glyph: "folder"; text: "Open folder"
                 onClicked: Qt.openUrlExternally(player.source.toString().replace(/[^/]+$/, ""))
             }
-            Button { text: "Back to selection"; onClicked: clip.close() }
+            RinkButton { glyph: "back"; text: "Back to selection"; onClicked: clip.close() }
         }
     }
 }
