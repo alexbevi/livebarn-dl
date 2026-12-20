@@ -361,8 +361,10 @@ ApplicationWindow {
             Label { text: root.jobStatus; Layout.preferredWidth: 420; wrapMode: Text.Wrap }
             ProgressBar { visible: !root.canRetry; Layout.fillWidth: true; indeterminate: !root.progress; value: root.progress }
             RowLayout {
+                Layout.fillWidth: true
                 Button { visible: root.canRetry; text: "Retry block"; onClicked: root.retryBlock() }
                 Button { visible: root.canRetry; text: "Open LiveBarn"; onClicked: root.browseRequested() }
+                Item { Layout.fillWidth: true }
                 Button { text: root.checkingRange ? "Cancel check" : "Cancel export"; onClicked: root.cancelJob() }
             }
         }
