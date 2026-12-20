@@ -15,12 +15,14 @@ def main():
     app = QApplication(sys.argv)
     browser = None
 
-    def browse():
+    def browse(recording=None):
         nonlocal browser
         if browser is None:
             from livebarn import Browser
             browser = Browser()
             browser.recordingReady.connect(window.offerDownload)
+        if recording:
+            browser.set_recording(recording.toVariant())
         browser.show()
         browser.raise_()
         browser.activateWindow()
@@ -57,6 +59,7 @@ def main():
 
     window.folderRequested.connect(open_folder)
     window.browseRequested.connect(browse)
+    window.recordingRequested.connect(browse)
     return app.exec()
 
 

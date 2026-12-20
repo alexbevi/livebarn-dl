@@ -9,7 +9,13 @@ ApplicationWindow {
     id: root
     required property var exporter
     required property var venues
-    VenuePicker { id: picker; objectName: "venuePicker"; directory: root.venues }
+    VenuePicker {
+        id: picker
+        objectName: "venuePicker"
+        directory: root.venues
+        onChosen: recording => root.recordingRequested(recording)
+    }
+    signal recordingRequested(var recording)
     visible: true
     width: 1000
     height: 720

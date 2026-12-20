@@ -1,6 +1,6 @@
 import json
 
-from PySide6.QtCore import QObject, QUrl, Signal, Slot
+from PySide6.QtCore import QDateTime, QObject, QTimeZone, QUrl, Signal, Slot
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 # The public directory used by https://www.livebarn.com/venue-search.
@@ -57,6 +57,14 @@ class Venues(QObject):
             self.loaded.emit("Could not read LiveBarn’s venue directory.")
             return
         self.loaded.emit("")
+
+    @Slot(str, result="QStringList")
+    def dates(self, zone):
+        timezone = QTimeZone(zone.encode())
+        if not timezone.isValid():
+            return []
+        today = QDateTime.currentDateTimeUtc().toTimeZone(timezone).date()
+        return [today.addDays(-day).toString("yyyy-MM-dd") for day in range(30)]
 
     @Slot(str, result="QVariantList")
     def search(self, text):

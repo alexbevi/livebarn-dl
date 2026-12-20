@@ -6,6 +6,7 @@ import QtQuick.Layouts
 Popup {
     id: picker
     required property var directory
+    signal chosen(var recording)
     property string message
     property var results: []
     readonly property var venue: results[list.currentIndex]
@@ -16,6 +17,11 @@ Popup {
     height: Math.min(590, parent.height - 48)
     padding: 20
     background: Rectangle { color: "#1b2530"; radius: 10; border.color: "#374657" }
+    function choose() {
+        chosen({venue: venue.name, venueId: venue.id, surface: surface.name, surfaceId: surface.id,
+                zone: venue.zone, date: dates.currentText, time: times.currentText, camera: cameras.currentText})
+        close()
+    }
     function refresh() {
         results = directory.search(query.text)
         list.currentIndex = results.length ? 0 : -1
@@ -87,7 +93,33 @@ Popup {
             }
             Label { text: picker.venue?.zone ?? ""; color: "#c1cfdd" }
             Item { Layout.fillWidth: true }
-            Label { text: [picker.surface?.auto ? "Auto" : "", picker.surface?.panoramic ? "Panoramic" : ""].filter(Boolean).join(" / ") || "No supported camera" }
+            ComboBox {
+                id: cameras
+                model: [picker.surface?.auto ? "Auto" : "", picker.surface?.panoramic ? "Panoramic" : ""].filter(Boolean)
+                displayText: currentText || "No supported view"
+                Layout.preferredWidth: 165
+            }
+        }
+        RowLayout {
+            visible: !!picker.surface
+            ComboBox {
+                id: dates
+                model: picker.venue ? picker.directory.dates(picker.venue.zone) : []
+                Layout.preferredWidth: 155
+            }
+            ComboBox {
+                id: times
+                model: Array.from({length: 48}, (_, i) => String(i >> 1).padStart(2, "0") + (i % 2 ? ":30" : ":00"))
+                currentIndex: 36
+                Layout.preferredWidth: 105
+            }
+            Label { text: "Venue time"; color: "#c1cfdd" }
+            Item { Layout.fillWidth: true }
+            Button {
+                text: "Continue to LiveBarn"
+                enabled: !!cameras.currentText && !!dates.currentText
+                onClicked: picker.choose()
+            }
         }
     }
 }

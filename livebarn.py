@@ -6,7 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import QUrl, Signal
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QFileDialog, QMainWindow
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
 CONFIG = Path(__file__).with_name("config.toml")
 SIGN_IN = "https://watch.livebarn.com/en/signin"
@@ -29,7 +29,20 @@ class Browser(QMainWindow):
         self.cancel = bar.addAction("Cancel download", self.cancel_download)
         self.cancel.setEnabled(False)
         self.view.page().profile().downloadRequested.connect(self.save_download)
+        self.target = self.addToolBar("Recording")
+        self.insertToolBarBreak(self.target)
+        self.target.hide()
         self.view.load(QUrl(SIGN_IN))
+
+    def set_recording(self, recording):
+        self.target.clear()
+        venue = recording["venue"]
+        label = (f"{venue} · {recording['surface']} · {recording['date']} "
+                 f"{recording['time']} ({recording['zone']}) · {recording['camera']}")
+        self.target.addAction(label).setEnabled(False)
+        self.target.addAction("Copy venue", lambda: QApplication.clipboard().setText(venue))
+        self.target.addAction("Venue search", lambda: self.view.load(QUrl("https://watch.livebarn.com/en/venue")))
+        self.target.show()
 
     def save_download(self, request):
         if self.download or not request.suggestedFileName().lower().endswith(".mp4"):
