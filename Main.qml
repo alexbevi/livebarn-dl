@@ -31,6 +31,11 @@ ApplicationWindow {
     palette.highlightedText: "#112c24"
     font.pixelSize: 14
     SavedClip { id: clip }
+    property var online: null
+    function openPreview(file, choice) {
+        openLocal(file)
+        online = choice
+    }
     property url downloaded
     function offerDownload(file) {
         downloaded = file
@@ -43,6 +48,7 @@ ApplicationWindow {
             result.text = "Expected files like 2026-12-19_18-00_Auto.mp4"
             return
         }
+        online = null
         startMs = 0
         endMs = -1
         result.text = ""
@@ -82,6 +88,7 @@ ApplicationWindow {
         saved = ""
         preview = false
         pendingSeek = -1
+        online = null
         startMs = 0
         endMs = -1
         blocks = []
@@ -209,10 +216,17 @@ ApplicationWindow {
                 text: "Open download"
                 onClicked: { root.openLocal(root.downloaded); root.downloaded = "" }
             }
-            Button { text: "Find venue…"; onClicked: picker.open() }
+            Button { text: "Find venue…"; enabled: !root.busy; onClicked: picker.open() }
             Button { text: "LiveBarn…"; onClicked: root.browseRequested() }
             Button { text: "Open blocks…"; enabled: !root.busy; onClicked: folder.open() }
             Button { text: "Open recording…"; enabled: !root.busy; onClicked: openFile.open() }
+        }
+        Label {
+            visible: !!root.online
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+            text: root.online ? [root.online.venue, root.online.surface, root.online.date,
+                root.online.time, root.online.camera].join("   ·   ") : ""
         }
         RowLayout {
             visible: root.grouped
@@ -323,6 +337,7 @@ ApplicationWindow {
             Button { enabled: !root.gap; text: "Play selection"; onClicked: root.playRange() }
         }
         RowLayout {
+            visible: !root.online
             CheckBox { id: precise; text: "Precise cuts"; enabled: !root.busy }
             Label { text: precise.checked ? "Re-encode" : "Fast copy · cuts may shift"; color: "#aab7c7" }
             Item { Layout.fillWidth: true }

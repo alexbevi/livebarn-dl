@@ -15,12 +15,18 @@ def main():
     app = QApplication(sys.argv)
     browser = None
 
+    def preview(url):
+        browser.hide()
+        window.openPreview(url, browser.recording)
+        window.requestActivate()
+
     def browse(recording=None):
         nonlocal browser
         if browser is None:
             from livebarn import Browser
             browser = Browser()
             browser.recordingReady.connect(window.offerDownload)
+            browser.playback.ready.connect(preview)
         if recording:
             choice = recording.toVariant()
             venues.remember(choice)

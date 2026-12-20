@@ -9,6 +9,8 @@ from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QFileDialog, QMainWindow
 
+from playback import Playback, video_url
+
 CONFIG = (Path.home() / ".config" / "rinkcut" / "config.toml" if getattr(sys, "frozen", False)
           else Path(__file__).with_name("config.toml"))
 SIGN_IN = "https://watch.livebarn.com/en/signin"
@@ -33,6 +35,10 @@ class Browser(QMainWindow):
         self.cancel.setEnabled(False)
         self.view.page().profile().downloadRequested.connect(self.save_download)
         self.recording = None
+        self.playback = Playback(self.view)
+        self.playback.message.connect(self.statusBar().showMessage)
+        self.view.loadFinished.connect(self.watch_recording)
+        self.view.page().setAudioMuted(True)
         self.return_after_login = False
         self.view.urlChanged.connect(self.after_login)
         self.target = self.addToolBar("Recording")
@@ -51,10 +57,13 @@ class Browser(QMainWindow):
             self.return_after_login = False
             self.open_recording()
 
+    def watch_recording(self, ok):
+        if ok and self.recording and self.view.url() == video_url(self.recording):
+            self.playback.watch(self.recording)
+
     def open_recording(self):
-        choice = self.recording
-        path = f"/en/video/{choice['surfaceId']}/{choice['date']}/{choice['time']}"
-        self.view.load(QUrl("https://watch.livebarn.com" + path))
+        self.playback.stop()
+        self.view.load(video_url(self.recording))
 
     def set_recording(self, recording):
         self.recording = recording
