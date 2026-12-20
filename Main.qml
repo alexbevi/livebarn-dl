@@ -258,6 +258,11 @@ ApplicationWindow {
     property real progress: 0
     property real downloadProgress: 0
     property real writeProgress: -1
+    property real transferRate: -1
+    function rateText() {
+        if (transferRate >= 1000000) return (transferRate / 1000000).toFixed(1) + " MB/s"
+        return Math.round(transferRate / 1000) + " KB/s"
+    }
     property bool writing: false
     readonly property real overallProgress: online
         ? 0.90 * downloadProgress + 0.1 * Math.max(0, writeProgress)
@@ -288,6 +293,7 @@ ApplicationWindow {
         root.progress = -1
         downloadProgress = 0
         writeProgress = -1
+        transferRate = -1
         writing = false
         root.exportError = ""
         jobStatus = "Preparing export…"
@@ -335,7 +341,8 @@ ApplicationWindow {
             const percent = Math.round(value * 100)
             if (percent >= root.lastLoggedPercent + 10 || (percent === 100 && root.lastLoggedPercent < 100)) {
                 root.lastLoggedPercent = percent
-                root.logExport(root.jobStatus + "   " + percent + "%")
+                const speed = root.transferRate >= 0 ? "   ·   " + root.rateText() : ""
+                root.logExport(root.jobStatus + "   " + percent + "%" + speed)
             }
         }
         function onFinished(file, message) {
@@ -472,6 +479,14 @@ ApplicationWindow {
                             text: (root.writing ? "Write " : "Block ") + Math.round(root.progress * 100) + "%"
                             color: "#c1cfdd"
                             font.pixelSize: 13
+                        }
+                        Label {
+                            objectName: "transferSpeed"
+                            visible: root.transferRate >= 0
+                            text: root.rateText()
+                            color: "#72ebc4"
+                            font.pixelSize: 13
+                            Accessible.name: "Approximate download rate"
                         }
                     }
                 }

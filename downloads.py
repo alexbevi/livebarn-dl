@@ -19,6 +19,7 @@ class BlockDownloads(QObject):
     status = Signal(str)
     retryAvailable = Signal(bool)
     overallProgress = Signal(float)
+    rate = Signal(float)
 
     def __init__(self, browser, exporter):
         super().__init__(browser)
@@ -29,6 +30,7 @@ class BlockDownloads(QObject):
         self.download = PlaylistDownload(self)
         self.download.status.connect(lambda stage: self.status.emit(f"{self.label} · {stage}"))
         self.download.progress.connect(self.download_progress)
+        self.download.rate.connect(self.rate)
         self.download.ready.connect(self.downloaded)
         self.download.failed.connect(self.download_failed)
         self.timeout = QTimer(self, singleShot=True)

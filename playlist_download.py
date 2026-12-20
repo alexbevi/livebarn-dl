@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, QTimer, QUrl, Signal
+from PySide6.QtCore import QElapsedTimer, QObject, QProcess, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 
 from export import block_streams, media_tool, probe_block
@@ -28,6 +28,7 @@ def transfer_error(stderr, failed):
 class PlaylistDownload(QObject):
     status = Signal(str)
     progress = Signal(float)
+    rate = Signal(float)
     ready = Signal(int, int)
     failed = Signal(str, bool)
 
@@ -36,6 +37,9 @@ class PlaylistDownload(QObject):
         self.active = False
         self.reply = None
         self.network = QNetworkAccessManager(self)
+        self.rate_clock = QElapsedTimer()
+        self.rate_timer = QTimer(self, interval=1000)
+        self.rate_timer.timeout.connect(self.sample_rate)
         self.transfer = QProcess(self)
         self.transfer.readyReadStandardOutput.connect(self.read_progress)
         self.transfer.finished.connect(self.transferred)
@@ -85,6 +89,9 @@ class PlaylistDownload(QObject):
             return
         count = data.count(b"#EXTINF:")
         self.status.emit(f"Downloading {count} {'chunk' if count == 1 else 'chunks'}…")
+        self.bytes_written = self.last_bytes = 0
+        self.rate_clock.start()
+        self.rate_timer.start()
         # Preserve the video timeline when FFmpeg encounters an audio timestamp jump.
         self.transfer.start(media_tool("ffmpeg"), [
             "-copyts", "-start_at_zero", "-v", "warning", "-nostdin", "-n", "-progress", "pipe:1",
@@ -95,12 +102,24 @@ class PlaylistDownload(QObject):
 
     def read_progress(self):
         while self.transfer.canReadLine():
-            line = bytes(self.transfer.readLine())
-            if line.startswith(b"out_time_us="):
-                value = line.partition(b"=")[2].strip()
-                if value.isdigit() and self.active:
-                    self.timeout.start()
-                    self.progress.emit(min(1, int(value) / (1000 * self.duration)))
+            key, _, value = bytes(self.transfer.readLine()).strip().partition(b"=")
+            if not value.isdigit() or not self.active:
+                continue
+            if key == b"total_size":
+                self.bytes_written = int(value)
+            elif key == b"out_time_us":
+                self.timeout.start()
+                self.progress.emit(min(1, int(value) / (1000 * self.duration)))
+
+    def sample_rate(self):
+        # FFmpeg reports muxed bytes, so this approximates network throughput.
+        elapsed_ms = max(1, self.rate_clock.restart())
+        self.rate.emit(max(0, self.bytes_written - self.last_bytes) * 1000 / elapsed_ms)
+        self.last_bytes = self.bytes_written
+
+    def stop_rate(self):
+        self.rate_timer.stop()
+        self.rate.emit(-1)
 
     def transferred(self, code, status):
         stderr = bytes(self.transfer.readAllStandardError())
@@ -113,6 +132,7 @@ class PlaylistDownload(QObject):
             self.fail(message, "access denied" not in message)
             return
         self.timeout.start()
+        self.stop_rate()
         self.progress.emit(-1)
         self.status.emit("Checking video…")
         probe_block(self.probe, self.target)
@@ -140,6 +160,7 @@ class PlaylistDownload(QObject):
             return
         self.active = False
         self.timeout.stop()
+        self.stop_rate()
         if self.reply:
             reply, self.reply = self.reply, None
             reply.abort()

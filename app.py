@@ -171,6 +171,7 @@ def main():
         browser.queue.retryAvailable.connect(lambda value: window.setProperty("canRetry", value))
         browser.queue.status.connect(window.exportStage)
         browser.queue.overallProgress.connect(lambda value: window.setProperty("downloadProgress", value))
+        browser.queue.rate.connect(lambda value: window.setProperty("transferRate", value))
         browser.recordingReady.connect(window.offerDownload)
         browser.downloadStatus.connect(lambda text: window.setProperty("downloadStatus", text))
         browser.playback.ready.connect(preview)
