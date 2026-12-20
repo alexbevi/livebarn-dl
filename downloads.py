@@ -39,6 +39,10 @@ class BlockDownloads(QObject):
             return
         first = start // BLOCK_MS
         selected = slots[first:(stop - 1) // BLOCK_MS + 1]
+        for index, slot in enumerate(selected):
+            if slot["instant"] is None or slot["instant"] != selected[0]["instant"] + index * (BLOCK_MS // 1000):
+                self.exporter.finished.emit(QUrl(), f"Clock change at {slot['time']}. Adjust the selection.")
+                return
         self.preview = self.browser.recording
         self.queue = [dict(self.preview, **slot, camera=camera) for slot in selected]
         self.cut = (target, start % BLOCK_MS, stop - start, precise)

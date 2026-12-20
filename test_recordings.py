@@ -18,5 +18,11 @@ class SelectionTest(TestCase):
                 selection(blocks, "Auto", 300000, 1800001)
 
     def test_five_block_window_across_midnight(self):
-        slots = venue_blocks({"date": "2026-12-31", "time": "23:30"}, 5)
-        self.assertEqual(slots[-1], {"date": "2027-01-01", "time": "01:30"})
+        slots = venue_blocks({"date": "2026-12-31", "time": "23:30", "zone": "America/Toronto"}, 5)
+        self.assertEqual((slots[-1]["date"], slots[-1]["time"]), ("2027-01-01", "01:30"))
+        self.assertEqual(slots[-1]["instant"] - slots[0]["instant"], 7200)
+
+    def test_clock_changes_keep_uncertain_slots_out_of_the_export(self):
+        for date, time in [("2026-03-08", "01:30"), ("2026-11-01", "00:30")]:
+            slots = venue_blocks(dict(date=date, time=time, zone="America/Toronto"))
+            self.assertEqual([s["instant"] is None for s in slots], [False, True, True, False])

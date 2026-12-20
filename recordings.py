@@ -16,8 +16,13 @@ def venue_instant(date, time, zone):
 def venue_blocks(choice, count=4):
     """Candidate slots only. LiveBarn determines whether a recording exists."""
     first = datetime.fromisoformat(f"{choice['date']}T{choice['time']}")
-    slots = [first + timedelta(minutes=i * 30) for i in range(count)]
-    return [dict(date=t.strftime("%Y-%m-%d"), time=t.strftime("%H:%M")) for t in slots]
+    zone = choice["zone"]
+    slots = []
+    for i in range(count):
+        local = first + timedelta(minutes=i * 30)
+        date, time = local.strftime("%Y-%m-%d"), local.strftime("%H:%M")
+        slots.append(dict(date=date, time=time, zone=zone, instant=venue_instant(date, time, zone)))
+    return slots
 
 
 def recordings(folder: Path):

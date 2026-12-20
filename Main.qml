@@ -116,6 +116,7 @@ ApplicationWindow {
     readonly property int last: endMs < 0 ? -1 : Math.ceil(endMs / blockMs) - 1
     function issue(index) {
         if (!blocks[index]) return ""
+        if (online && blocks[index].instant == null) return "Clock change"
         if (incomplete[camera + index]) return "Incomplete " + camera
         return !online && !blocks[index][camera] ? camera + " missing" : ""
     }
@@ -148,6 +149,7 @@ ApplicationWindow {
         player.play()
     }
     function openBlock(index, seek = 0, continueRange = false) {
+        if (online && blocks[index].instant == null) return
         preview = false
         if (online && block === index && loadedCamera === camera && player.seekable
                 && downloadStatus !== "reload" && player.error === MediaPlayer.NoError && !partialBlock) {
@@ -375,6 +377,7 @@ ApplicationWindow {
                     text: modelData.time + (root.issue(index) ? " · gap"
                         : index === root.first ? " · in" : index === root.last ? " · out"
                         : root.marked && index > root.first && index < root.last ? " · full" : "")
+                    enabled: !root.online || modelData.instant != null
                     highlighted: index === root.block
                     onClicked: root.openBlock(index)
                 }
