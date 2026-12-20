@@ -19,10 +19,13 @@ Popup {
     height: Math.min(590, parent.height - 48)
     padding: 20
     background: Rectangle { color: "#1b2530"; radius: 10; border.color: "#374657" }
+    function views(sheet) {
+        return [sheet?.auto ? "Auto" : "", sheet?.panoramic ? "Panoramic" : ""].filter(Boolean)
+    }
     function choose() {
         chosen({venue: venue.name, venueId: venue.id, surface: surface.name, surfaceId: surface.id,
                 zone: venue.zone, date: dates.currentText, time: times.currentText, camera: cameras.currentText,
-                cameras: cameras.model})
+                surfaces: venue.surfaces, cameras: cameras.model})
         close()
     }
     onVenueChanged: Qt.callLater(restoreSurface)
@@ -104,7 +107,7 @@ Popup {
             Item { Layout.fillWidth: true }
             ComboBox {
                 id: cameras
-                model: [picker.surface?.auto ? "Auto" : "", picker.surface?.panoramic ? "Panoramic" : ""].filter(Boolean)
+                model: picker.views(picker.surface)
                 displayText: currentText || "No supported view"
                 Layout.preferredWidth: 165
             }

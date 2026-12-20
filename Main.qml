@@ -110,6 +110,19 @@ ApplicationWindow {
         blocks = slots
         openBlock(0)
     }
+    function changeRecording(sheet, date) {
+        const views = picker.views(sheet)
+        if (busy || !views.length) return
+        const time = blocks[block].time
+        if (!venues.validTime(date, time, online.zone)) {
+            result.text = "Clock change · choose another date or time"
+            return
+        }
+        recordingRequested(Object.assign({}, online, {
+            surface: sheet.name, surfaceId: sheet.id, date, time, cameras: views,
+            camera: views.includes(camera) ? camera : views[0]
+        }))
+    }
     function openPreview(file) {
         if (!online) return
         previewStatus = ""
@@ -387,11 +400,37 @@ ApplicationWindow {
             Button { text: "Open blocks…"; enabled: !root.busy; onClicked: folder.open() }
             Button { text: "Open recording…"; enabled: !root.busy; onClicked: openFile.open() }
         }
-        Label {
+        RowLayout {
             visible: !!root.online
-            Layout.fillWidth: true
-            elide: Text.ElideRight
-            text: root.online ? [root.online.venue, root.online.surface, root.online.zone, "Preview"].join("   ·   ") : ""
+            spacing: 12
+            Label {
+                text: root.online?.venue ?? ""
+                elide: Text.ElideRight
+                Layout.maximumWidth: root.width * 0.36
+            }
+            ComboBox {
+                id: rink
+                objectName: "previewRink"
+                model: root.online?.surfaces ?? []
+                textRole: "name"
+                currentIndex: model.findIndex(s => s.id === root.online?.surfaceId)
+                displayText: root.online?.surface ?? ""
+                enabled: !root.busy && count > 1
+                Layout.preferredWidth: 190
+                delegate: ItemDelegate {
+                    required property var modelData
+                    width: rink.width
+                    text: modelData.name
+                    enabled: modelData.auto || modelData.panoramic
+                    highlighted: modelData.id === root.online?.surfaceId
+                }
+                onActivated: index => {
+                    if (model[index].id !== root.online.surfaceId)
+                        root.changeRecording(model[index], root.blocks[root.block].date)
+                }
+            }
+            Label { text: (root.online?.zone ?? "") + "   ·   Preview"; color: "#c1cfdd" }
+            Item { Layout.fillWidth: true }
         }
         RowLayout {
             visible: root.grouped
