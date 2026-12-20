@@ -20,6 +20,7 @@ ApplicationWindow {
     palette.highlight: "#72ebc4"
     palette.highlightedText: "#112c24"
     font.pixelSize: 14
+    SavedClip { id: clip }
     signal browseRequested()
     signal folderRequested(url folder)
     function folderReady(found) {
@@ -105,15 +106,15 @@ ApplicationWindow {
         preview = true
         player.play()
     }
-    Shortcut { sequence: "I"; onActivated: root.markStart() }
-    Shortcut { sequence: "O"; onActivated: root.markEnd() }
+    Shortcut { enabled: !clip.opened; sequence: "I"; onActivated: root.markStart() }
+    Shortcut { enabled: !clip.opened; sequence: "O"; onActivated: root.markEnd() }
     function clock(ms) {
         const s = Math.floor(ms / 1000)
         return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
             .map(x => String(x).padStart(2, "0")).join(":")
     }
     function toggle() { preview = false; player.playing ? player.pause() : player.play() }
-    Shortcut { sequence: "Space"; onActivated: root.toggle() }
+    Shortcut { enabled: !clip.opened; sequence: "Space"; onActivated: root.toggle() }
     FileDialog {
         id: openFile
         onAccepted: root.openLocal(selectedFile)
@@ -260,7 +261,7 @@ ApplicationWindow {
             Button {
                 visible: root.saved.toString() !== ""
                 text: "Play MP4"
-                onClicked: root.openLocal(root.saved)
+                onClicked: { player.pause(); clip.review(root.saved) }
             }
             Button {
                 visible: root.busy

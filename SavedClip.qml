@@ -1,0 +1,45 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import QtMultimedia
+
+Popup {
+    id: clip
+    objectName: "clip"
+    anchors.centerIn: parent
+    width: parent.width - 40
+    height: parent.height - 40
+    modal: true
+    background: Rectangle { color: "#1b2530"; radius: 8 }
+    function review(file) {
+        player.source = file
+        open()
+        player.play()
+    }
+    onClosed: { player.stop(); player.source = "" }
+    MediaPlayer {
+        id: player
+        objectName: "savedPlayer"
+        videoOutput: video
+        audioOutput: AudioOutput {}
+    }
+    ColumnLayout {
+        anchors.fill: parent
+        Label {
+            text: player.errorString || decodeURIComponent(player.source.toString().split("/").pop())
+            elide: Text.ElideMiddle
+            Layout.fillWidth: true
+        }
+        VideoOutput { id: video; Layout.fillWidth: true; Layout.fillHeight: true }
+        RowLayout {
+            Button { text: player.playing ? "Pause" : "Play"; onClicked: player.playing ? player.pause() : player.play() }
+            Slider {
+                Layout.fillWidth: true
+                to: Math.max(1, player.duration)
+                value: player.position
+                onMoved: player.position = value
+            }
+            Button { text: "Back to selection"; onClicked: clip.close() }
+        }
+    }
+}
