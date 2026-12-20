@@ -1,12 +1,13 @@
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QProcess, QSettings, QStandardPaths, QUrl, Signal, Slot
 
 from recordings import BLOCK_MS, selection
 
@@ -84,6 +85,14 @@ class Export(QObject):
         self.process.errorOccurred.connect(self.error)
         self.process.readyReadStandardOutput.connect(self.read_progress)
         self.temp = None
+
+    @Slot(str, result=QUrl)
+    def suggest(self, name):
+        folder = QSettings("Rinkcut", "Rinkcut").value("exportFolder", "", type=str)
+        if not folder or not Path(folder).is_dir():
+            folder = QStandardPaths.writableLocation(QStandardPaths.MoviesLocation)
+        stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", name)
+        return QUrl.fromLocalFile(str(Path(folder or Path.home()) / f"{stem}.mp4"))
 
     @Slot(str, QUrl, int, int, bool)
     def saveBlocks(self, camera, target, start, stop, precise):
@@ -227,6 +236,7 @@ class Export(QObject):
         except OSError:
             self.finish("Cannot publish the MP4. Try another folder or filename.")
             return
+        QSettings("Rinkcut", "Rinkcut").setValue("exportFolder", str(self.output.parent))
         self.finish("")
 
     def finish(self, message):

@@ -225,6 +225,13 @@ ApplicationWindow {
         options: FileDialog.DontConfirmOverwrite
         onAccepted: root.saveSelection(selectedFile)
     }
+    function suggestedFile() {
+        const name = online ? [online.venue, online.surface] : ["Rinkcut"]
+        if (grouped) name.push(blocks[first].date)
+        name.push(stamp(startMs))
+        if (grouped) name.push(camera)
+        return exporter.suggest(name.join(" - "))
+    }
     function saveSelection(selectedFile) {
         root.progress = 0
         root.busy = true
@@ -489,7 +496,10 @@ ApplicationWindow {
                 text: "Export MP4"
                 enabled: !root.busy && player.duration > 0 && !root.gap && (!root.online || root.downloadStatus === "available")
                 highlighted: true
-                onClicked: saveFile.open()
+                onClicked: {
+                    saveFile.selectedFile = root.suggestedFile()
+                    saveFile.open()
+                }
             }
         }
     }
