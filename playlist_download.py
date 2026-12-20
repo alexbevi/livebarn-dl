@@ -10,7 +10,7 @@ from hls import clip_playlist, trusted
 from recordings import BLOCK_MS
 
 
-def transfer_error(stderr):
+def transfer_error(stderr, failed):
     # FFmpeg errors can include signed URLs. Report only recognized causes.
     if match := re.search(rb"HTTP error (401|403)\b", stderr):
         return f"Chunk access denied (HTTP {match[1].decode()})."
@@ -18,7 +18,11 @@ def transfer_error(stderr):
         return "FFmpeg rejected the chunk file extension."
     if b"Protocol" in stderr and b"whitelist" in stderr:
         return "FFmpeg rejected the chunk transport protocol."
-    return "FFmpeg could not download the selected chunks."
+    if b"Failed to open segment" in stderr or b"failed too many times, skipping" in stderr:
+        return "FFmpeg could not download every selected chunk."
+    if failed:
+        return "FFmpeg could not download the selected chunks."
+    return ""
 
 
 class PlaylistDownload(QObject):
@@ -81,7 +85,7 @@ class PlaylistDownload(QObject):
             return
         self.status.emit("Downloading chunks…")
         self.transfer.start(media_tool("ffmpeg"), [
-            "-v", "warning", "-xerror", "-nostdin", "-n", "-progress", "pipe:1",
+            "-v", "warning", "-nostdin", "-n", "-progress", "pipe:1",
             "-protocol_whitelist", "pipe,https,tls,tcp", "-f", "hls", "-i", "pipe:0",
             "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", str(self.target)])
         self.transfer.write(data)
@@ -100,10 +104,11 @@ class PlaylistDownload(QObject):
         stderr = bytes(self.transfer.readAllStandardError())
         if not self.active:
             return
-        message = transfer_error(stderr)
-        denied = "access denied" in message
-        if denied or code or status != QProcess.NormalExit:
-            self.fail(message, not denied)
+        # Stream copy can correct repeated DTS values with a warning. Still reject
+        # missing chunks even if FFmpeg writes an MP4 and returns success.
+        message = transfer_error(stderr, code != 0 or status != QProcess.NormalExit)
+        if message:
+            self.fail(message, "access denied" not in message)
             return
         self.timeout.start()
         self.progress.emit(-1)

@@ -28,4 +28,12 @@ class TransferErrorTest(TestCase):
         from playlist_download import transfer_error
 
         error = b"[https] HTTP error 403 Forbidden at https://vod.livebarn.com/1.ts?sig=private"
-        self.assertEqual(transfer_error(error), "Chunk access denied (HTTP 403).")
+        self.assertEqual(transfer_error(error, False), "Chunk access denied (HTTP 403).")
+
+
+    def test_missing_chunk_cannot_pass_with_success_exit(self):
+        from playlist_download import transfer_error
+
+        self.assertEqual(transfer_error(b"Failed to open segment 2 of playlist 0", False),
+                         "FFmpeg could not download every selected chunk.")
+        self.assertEqual(transfer_error(b"Non-monotonic DTS; changing to 13009", False), "")
