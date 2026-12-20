@@ -69,7 +69,7 @@ def main():
         if exporter.temp:
             exporter.cancel()
         elif browser and browser.queue.temp:
-            browser.queue.fail("Export cancelled.")
+            browser.queue.cancel()
 
     def preview(url):
         if browser.queue.temp:

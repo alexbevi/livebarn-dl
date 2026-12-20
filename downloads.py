@@ -2,9 +2,10 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, QProcess, QTimer, QUrl, Signal
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
 
+from export import block_streams, probe_block
 from playback import download_menu, video_url
 from recordings import BLOCK_MS
 
@@ -19,6 +20,9 @@ class BlockDownloads(QObject):
         self.temp = None
         self.request = None
         self.waiting = False
+        self.probe = QProcess(self)
+        self.probe.finished.connect(self.checked)
+        self.probe.errorOccurred.connect(self.probe_error)
         self.timeout = QTimer(self, singleShot=True)
         self.timeout.timeout.connect(lambda: self.fail("No download received. Check LiveBarn and retry."))
         exporter.finished.connect(self.cleanup)
@@ -37,6 +41,7 @@ class BlockDownloads(QObject):
         self.queue = [dict(self.preview, **slot, camera=camera) for slot in selected]
         self.cut = (target, start % BLOCK_MS, stop - start, precise)
         self.paths = []
+        self.cancelled = False
         try:
             self.temp = TemporaryDirectory(dir=path.parent)
         except OSError:
@@ -60,7 +65,9 @@ class BlockDownloads(QObject):
         self.browser.set_recording(choice)
 
     def player_ready(self):
-        if not self.temp or self.waiting or self.request or len(self.paths) == len(self.queue):
+        if not self.temp or self.waiting or self.request or self.probe.state() != QProcess.NotRunning:
+            return
+        if len(self.paths) == len(self.queue):
             return
         choice = self.queue[len(self.paths)]
         if self.browser.recording is not choice:
@@ -108,8 +115,35 @@ class BlockDownloads(QObject):
         if request.state() != QWebEngineDownloadRequest.DownloadCompleted:
             self.fail("Download interrupted.")
             return
-        self.paths.append(Path(request.downloadDirectory()) / request.downloadFileName())
+        self.timeout.stop()
+        self.status.emit(f"{self.label} · Checking video…")
+        self.pending = Path(request.downloadDirectory()) / request.downloadFileName()
+        probe_block(self.probe, self.pending)
+
+    def probe_error(self, error):
+        if error == QProcess.FailedToStart:
+            self.fail("Could not start ffprobe. Check PATH.")
+
+    def checked(self, code, status):
+        if self.cancelled:
+            self.fail("Export cancelled.")
+            return
+        try:
+            if code or status != QProcess.NormalExit:
+                raise ValueError("Cannot read the downloaded recording.")
+            block_streams(bytes(self.probe.readAllStandardOutput()))
+        except ValueError as error:
+            self.fail(str(error))
+            return
+        self.paths.append(self.pending)
         QTimer.singleShot(0, self, self.next_block)
+
+    def cancel(self):
+        if self.probe.state() != QProcess.NotRunning:
+            self.cancelled = True
+            self.probe.kill()
+        else:
+            self.fail("Export cancelled.")
 
     def fail(self, message):
         self.exporter.finished.emit(QUrl(), f"{self.label} · {message}")
