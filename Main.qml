@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -6,6 +7,7 @@ import QtMultimedia
 
 ApplicationWindow {
     id: root
+    required property var exporter
     visible: true
     width: 1000
     height: 720
@@ -71,6 +73,7 @@ ApplicationWindow {
         result.text = ""
         saved = ""
         preview = false
+        pendingSeek = -1
         startMs = 0
         endMs = -1
         blocks = []
@@ -111,8 +114,8 @@ ApplicationWindow {
         preview = true
         player.play()
     }
-    Shortcut { enabled: !clip.opened; sequence: "I"; onActivated: root.markStart() }
-    Shortcut { enabled: !clip.opened; sequence: "O"; onActivated: root.markEnd() }
+    Shortcut { enabled: !clip.opened && player.seekable; sequence: "I"; onActivated: root.markStart() }
+    Shortcut { enabled: !clip.opened && player.seekable; sequence: "O"; onActivated: root.markEnd() }
     function clock(ms) {
         const s = Math.floor(ms / 1000)
         return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
@@ -142,13 +145,13 @@ ApplicationWindow {
             root.saved = ""
             result.text = ""
             if (root.grouped)
-                exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.stopMs, precise.checked)
+                root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.stopMs, precise.checked)
             else
-                exporter.save(player.source, selectedFile, root.startMs, root.stopMs, precise.checked)
+                root.exporter.save(player.source, selectedFile, root.startMs, root.stopMs, precise.checked)
         }
     }
     Connections {
-        target: exporter
+        target: root.exporter
         function onProgress(value) { root.progress = value }
         function onFinished(file, message) {
             root.busy = false
@@ -198,7 +201,7 @@ ApplicationWindow {
         }
         RowLayout {
             visible: root.grouped
-            Label { text: root.grouped ? root.blocks[root.block].date : "" }
+            Label { text: root.grouped && root.blocks[root.block] ? root.blocks[root.block].date : "" }
             Repeater {
                 model: ["Auto", "Panoramic"]
                 Button {
@@ -277,7 +280,7 @@ ApplicationWindow {
             Button {
                 visible: root.busy
                 text: "Cancel " + Math.floor(root.progress * 100) + "%"
-                onClicked: exporter.cancel()
+                onClicked: root.exporter.cancel()
             }
             Button {
                 visible: !root.busy

@@ -26,6 +26,7 @@ def main():
 
     app.setApplicationName("Rinkcut")
     engine = QQmlApplicationEngine()
+    initial = {}
     blocks = []
     if len(sys.argv) > 1:
         path = Path(sys.argv[1]).resolve()
@@ -34,11 +35,11 @@ def main():
             if not blocks:
                 print("No recording blocks found.", file=sys.stderr)
                 return 1
-            engine.setInitialProperties({"blocks": blocks})
+            initial["blocks"] = blocks
         else:
-            engine.setInitialProperties({"initialFile": QUrl.fromLocalFile(str(path))})
+            initial["initialFile"] = QUrl.fromLocalFile(str(path))
     exporter = Export(engine, blocks)
-    engine.rootContext().setContextProperty("exporter", exporter)
+    engine.setInitialProperties(dict(initial, exporter=exporter))
     engine.load(Path(__file__).with_name("Main.qml"))
     if not engine.rootObjects():
         return 1
@@ -48,6 +49,8 @@ def main():
         files = recordings(Path(url.toLocalFile()))
         if files:
             exporter.blocks = files
+            window.setProperty("block", 0)
+            window.setProperty("endMs", -1)
             window.setProperty("blocks", files)
         window.folderReady(bool(files))
 
