@@ -50,6 +50,10 @@ ApplicationWindow {
         id: openFile
         onAccepted: { player.source = selectedFile; player.play() }
     }
+    onClosing: close => {
+        if (busy) close.accepted = false
+    }
+    property real progress: 0
     property bool busy: false
     property url saved
     FileDialog {
@@ -59,6 +63,7 @@ ApplicationWindow {
         nameFilters: ["MP4 (*.mp4)"]
         options: FileDialog.DontConfirmOverwrite
         onAccepted: {
+            root.progress = 0
             root.busy = true
             root.saved = ""
             result.text = ""
@@ -67,6 +72,7 @@ ApplicationWindow {
     }
     Connections {
         target: exporter
+        function onProgress(value) { root.progress = value }
         function onFinished(file, message) {
             root.busy = false
             root.saved = file
@@ -143,7 +149,13 @@ ApplicationWindow {
                 onClicked: { player.source = root.saved; player.play() }
             }
             Button {
-                text: root.busy ? "Exporting…" : "Export MP4"
+                visible: root.busy
+                text: "Cancel " + Math.floor(root.progress * 100) + "%"
+                onClicked: exporter.cancel()
+            }
+            Button {
+                visible: !root.busy
+                text: "Export MP4"
                 enabled: !root.busy && player.duration > 0
                 highlighted: true
                 onClicked: saveFile.open()
