@@ -401,7 +401,9 @@ ApplicationWindow {
         Rectangle {
             visible: root.grouped
             Layout.fillWidth: true
-            implicitHeight: 14
+            id: timeline
+            objectName: "timeline"
+            implicitHeight: 20
             radius: 3
             color: "#26323f"
             Rectangle {
@@ -434,6 +436,54 @@ ApplicationWindow {
                 onClicked: mouse => {
                     const ms = Math.min(root.totalMs - 1, Math.floor(mouse.x / width * root.totalMs))
                     root.openBlock(Math.floor(ms / root.blockMs), ms % root.blockMs)
+                }
+            }
+            Repeater {
+                model: 2
+                delegate: Rectangle {
+                    id: handle
+                    required property int index
+                    readonly property bool start: index === 0
+                    readonly property int time: start ? root.startMs : root.endMs
+                    visible: time >= 0
+                    width: 14
+                    height: parent.height + 6
+                    y: -3
+                    x: timeline.width * time / Math.max(1, root.totalMs) - (start ? width : 0)
+                    radius: 3
+                    color: grip.pressed ? "white" : "#72ebc4"
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 2
+                        height: 12
+                        color: "#112c24"
+                    }
+                    MouseArea {
+                        id: grip
+                        anchors.fill: parent
+                        cursorShape: Qt.SizeHorCursor
+                        property real grabOffset
+                        onPressed: mouse => {
+                            grabOffset = mouse.x - (handle.start ? width : 0)
+                            root.preview = false
+                            player.pause()
+                        }
+                        onPositionChanged: mouse => {
+                            if (!pressed) return
+                            const x = mapToItem(timeline, mouse.x, 0).x - grabOffset
+                            const scale = root.totalMs / timeline.width
+                            const boundary = Math.round(x * scale / root.blockMs) * root.blockMs
+                            const ms = Math.abs(x - boundary / scale) <= 3 ? boundary : Math.round(x * scale)
+                            if (handle.start)
+                                root.startMs = Math.max(0, Math.min(ms, (root.endMs < 0 ? root.totalMs : root.endMs) - 1))
+                            else
+                                root.endMs = Math.min(root.totalMs, Math.max(ms, Math.max(root.startMs, 0) + 1))
+                        }
+                        onReleased: {
+                            if (!root.canPreview) return
+                            root.playRange(handle.start ? root.startMs : Math.max(root.startMs, root.endMs - 5000))
+                        }
+                    }
                 }
             }
         }
