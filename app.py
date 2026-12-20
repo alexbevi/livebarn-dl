@@ -16,6 +16,12 @@ def main():
     browser = None
     slots = []
 
+    def release():
+        if browser and browser.recording:
+            browser.playback.stop()
+            browser.recording = None
+            browser.view.load(QUrl("https://watch.livebarn.com/en/venue"))
+
     def preview(url):
         browser.hide()
         window.openPreview(url)
@@ -74,6 +80,7 @@ def main():
             window.setProperty("blocks", files)
         window.folderReady(bool(files))
 
+    window.releaseStream.connect(release)
     window.blockRequested.connect(request_block)
     window.folderRequested.connect(open_folder)
     window.browseRequested.connect(browse)

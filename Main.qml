@@ -34,8 +34,18 @@ ApplicationWindow {
     property var online: null
     signal blockRequested(int index, string camera)
     property string previewStatus: ""
+    property var incomplete: ({})
+    readonly property bool partialBlock: !!online && !!incomplete[camera + block]
+    signal releaseStream()
+    function leavePreview() {
+        if (online) releaseStream()
+        online = null
+        previewStatus = ""
+        incomplete = ({})
+    }
     function startPreview(choice, slots) {
         preview = false
+        incomplete = ({})
         player.stop()
         block = 0
         startMs = 0
@@ -63,7 +73,7 @@ ApplicationWindow {
             result.text = "Expected files like 2026-12-19_18-00_Auto.mp4"
             return
         }
-        online = null
+        leavePreview()
         startMs = 0
         endMs = -1
         result.text = ""
@@ -86,9 +96,11 @@ ApplicationWindow {
     readonly property int first: Math.floor(startMs / blockMs)
     readonly property int last: Math.ceil(stopMs / blockMs) - 1
     readonly property string gap: {
-        if (grouped && !online) {
-            for (let i = first; i <= last; i++)
-                if (!blocks[i][camera]) return camera + " missing at " + blocks[i].time
+        if (grouped) {
+            for (let i = first; i <= last; i++) {
+                if (incomplete[camera + i]) return "Incomplete " + camera + " block at " + blocks[i].time
+                if (!online && !blocks[i][camera]) return camera + " missing at " + blocks[i].time
+            }
         }
         return ""
     }
@@ -103,7 +115,7 @@ ApplicationWindow {
         saved = ""
         preview = false
         pendingSeek = -1
-        online = null
+        leavePreview()
         startMs = 0
         endMs = -1
         blocks = []
@@ -137,10 +149,10 @@ ApplicationWindow {
     readonly property int stopMs: endMs < 0 ? totalMs : endMs
     property bool preview: false
     function markStart() {
-        if (positionMs < stopMs) startMs = positionMs
+        if (!partialBlock && positionMs < stopMs) startMs = positionMs
     }
     function markEnd() {
-        if (positionMs > startMs) endMs = positionMs
+        if (!partialBlock && positionMs > startMs) endMs = positionMs
     }
     function playRange() {
         if (grouped) {
@@ -213,6 +225,14 @@ ApplicationWindow {
             if (player.mediaStatus === MediaPlayer.LoadedMedia && root.pendingSeek >= 0) {
                 const seek = root.pendingSeek
                 root.pendingSeek = -1
+                if (root.online) {
+                    const isPartial = Math.abs(player.duration - root.blockMs) > 1000
+                    root.incomplete = Object.assign({}, root.incomplete, {[root.camera + root.block]: isPartial})
+                    if (isPartial) {
+                        root.preview = false
+                        return
+                    }
+                }
                 player.position = seek
             }
             if (player.mediaStatus === MediaPlayer.EndOfMedia && root.grouped && root.preview && root.block < root.last)
@@ -306,7 +326,7 @@ ApplicationWindow {
                 onMoved: { root.preview = false; player.position = value }
             }
             Label { text: root.clock(player.duration) }
-            Label { visible: root.grouped; text: "Venue   " + root.stamp(root.positionMs); color: "#72ebc4" }
+            Label { visible: root.grouped && !root.partialBlock; text: "Venue   " + root.stamp(root.positionMs); color: "#72ebc4" }
         }
         Rectangle {
             visible: root.grouped
@@ -347,7 +367,7 @@ ApplicationWindow {
             }
         }
         RowLayout {
-            enabled: player.seekable && player.duration > 0
+            enabled: !root.partialBlock && player.seekable && player.duration > 0
             Button { text: "Set start   I"; onClicked: root.markStart() }
             Label { text: root.stamp(root.startMs) }
             Item { Layout.preferredWidth: 20 }
@@ -356,6 +376,11 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             Label { text: root.clock(root.stopMs - root.startMs); color: "#72ebc4" }
             Button { enabled: !root.gap; text: "Play selection"; onClicked: root.playRange() }
+        }
+        Label {
+            visible: !!root.online && (!!root.gap || root.partialBlock)
+            text: root.partialBlock ? "Partial recording · " + root.clock(player.duration) + " available. Venue timing is unverified." : root.gap
+            color: "#ffb780"
         }
         RowLayout {
             visible: !root.online
