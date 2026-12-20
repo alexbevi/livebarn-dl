@@ -84,8 +84,9 @@ class PlaylistDownload(QObject):
             self.fail(str(error), True)
             return
         self.status.emit("Downloading chunks…")
+        # Preserve the video timeline when FFmpeg encounters an audio timestamp jump.
         self.transfer.start(media_tool("ffmpeg"), [
-            "-v", "warning", "-nostdin", "-n", "-progress", "pipe:1",
+            "-copyts", "-start_at_zero", "-v", "warning", "-nostdin", "-n", "-progress", "pipe:1",
             "-protocol_whitelist", "pipe,https,tls,tcp", "-f", "hls", "-i", "pipe:0",
             "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", str(self.target)])
         self.transfer.write(data)
