@@ -48,7 +48,7 @@ def main():
             browser.target.clear()
             browser.view.load(QUrl("https://watch.livebarn.com/en/venue"))
 
-    def check_download():
+    def check_download(submit):
         from playback import download_menu
         choice = browser.recording
 
@@ -56,7 +56,7 @@ def main():
             if browser.recording is choice:
                 window.setProperty("downloadStatus", status or "unavailable")
 
-        download_menu(browser.view, choice, checked)
+        download_menu(browser.view, choice, checked, submit=submit)
 
     def preview(url):
         quiet_media_log()
@@ -80,6 +80,7 @@ def main():
             from livebarn import Browser
             browser = Browser()
             browser.recordingReady.connect(window.offerDownload)
+            browser.downloadStatus.connect(lambda text: window.setProperty("downloadStatus", text))
             browser.playback.ready.connect(preview)
             browser.playback.message.connect(lambda text: window.setProperty("previewStatus", text))
         if recording:

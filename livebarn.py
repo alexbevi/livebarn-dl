@@ -19,6 +19,7 @@ PASSWORD = "https://auth.watch.livebarn.com/u/login/password"
 
 class Browser(QMainWindow):
     recordingReady = Signal(QUrl)
+    downloadStatus = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -89,9 +90,11 @@ class Browser(QMainWindow):
         filename, _ = QFileDialog.getSaveFileName(
             self, "Save recording", request.suggestedFileName(), "Video (*.mp4)")
         if not filename:
+            self.downloadStatus.emit("")
             return
         path = Path(filename).with_suffix(".mp4")
         if path.exists():
+            self.downloadStatus.emit("exists")
             self.statusBar().showMessage("File exists. Choose another name.")
             return
         self.download = request
@@ -110,6 +113,7 @@ class Browser(QMainWindow):
         received = self.download.receivedBytes()
         total = self.download.totalBytes()
         progress = f"{received * 100 // total}%" if total > 0 else f"{received / 1e6:.1f} MB"
+        self.downloadStatus.emit("Downloading " + progress)
         self.statusBar().showMessage("Downloading " + progress)
 
     def download_finished(self):
@@ -119,8 +123,10 @@ class Browser(QMainWindow):
         if request.state() == QWebEngineDownloadRequest.DownloadCompleted:
             path = Path(request.downloadDirectory()) / request.downloadFileName()
             self.statusBar().showMessage(f"Saved {path.name}")
+            self.downloadStatus.emit("saved")
             self.recordingReady.emit(QUrl.fromLocalFile(str(path)))
         else:
+            self.downloadStatus.emit("stopped")
             self.statusBar().showMessage("Download stopped. " + request.interruptReasonString())
 
     def password_step(self, url):

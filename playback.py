@@ -106,13 +106,14 @@ class Playback(QObject):
         self.ready.emit(url)
 
 
-# Only inspect the official menu. A successful preview does not grant download access.
+# A successful preview does not grant download access. Check again on every block.
 DOWNLOAD_MENU = """
 (() => {
     if (location.origin + location.pathname !== %s) return "other";
     const buttons = [...document.querySelectorAll("button")].filter(b => b.offsetWidth);
     const camera = buttons.find(b => b.innerText.trim() === %s);
-    if (!camera?.disabled) return "camera";
+    if (!camera?.disabled || buttons.filter(b => ["AUTO","PANO"].includes(b.innerText.trim()) && b.disabled).length !== 1)
+        return "camera";
     const option = [...document.querySelectorAll("span,button,a,[role=menuitem]")].find(e =>
         e.offsetWidth && e.innerText.trim() === "Download 30 minute clip");
     if (!option) {
@@ -121,26 +122,33 @@ DOWNLOAD_MENU = """
         return "waiting";
     }
     const control = option.closest("button,a,[role=menuitem],[role=button]") || option.parentElement;
-    if (/premium only/i.test(option.parentElement.innerText)) return "premium";
+    if (/premium only/i.test(control.innerText + " " + option.parentElement.innerText)) return "premium";
     if (control.matches(':disabled,[aria-disabled=true]') || !control.offsetWidth) return "unavailable";
+    if (control.innerText.trim() !== "Download 30 minute clip") return "unavailable";
+    if (%s) {
+        option.click();
+        return "requested";
+    }
     return "available";
 })()
 """
 
 
-def download_menu(view, choice, callback, attempt=0):
+def download_menu(view, choice, callback, *, submit=False, attempt=0):
     target = video_url(choice)
     if view.url() != target:
         callback("other")
         return
     camera = {"Auto": "AUTO", "Panoramic": "PANO"}[choice["camera"]]
-    script = DOWNLOAD_MENU % (json.dumps(target.toString()), json.dumps(camera), json.dumps(attempt == 0))
+    script = DOWNLOAD_MENU % (json.dumps(target.toString()), json.dumps(camera),
+                              json.dumps(attempt == 0), json.dumps(submit))
 
     def checked(status):
         if view.url() != target:
             callback("other")
         elif status == "waiting" and attempt < 10:
-            QTimer.singleShot(200, view, lambda: download_menu(view, choice, callback, attempt + 1))
+            QTimer.singleShot(200, view, lambda: download_menu(
+                view, choice, callback, submit=submit, attempt=attempt + 1))
         else:
             callback(status)
 

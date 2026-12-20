@@ -39,11 +39,11 @@ ApplicationWindow {
     property var incomplete: ({})
     readonly property bool partialBlock: !!online && !!incomplete[camera + block]
     signal releaseStream()
-    signal checkDownload()
+    signal checkDownload(bool submit)
     property string downloadStatus: ""
-    function checkAccess() {
+    function checkAccess(submit = false) {
         downloadStatus = "checking"
-        checkDownload()
+        checkDownload(submit)
     }
     function leavePreview() {
         if (online) releaseStream()
@@ -422,8 +422,18 @@ ApplicationWindow {
                     checking: "Checking LiveBarn…",
                     premium: "LiveBarn requires Premium for 30-minute downloads.",
                     camera: "LiveBarn changed camera. Reload this block to check again.",
+                    requested: "Waiting for LiveBarn. Open its window if confirmation is required.",
+                    exists: "File already exists. Choose another name.",
+                    saved: "Download complete.",
+                    stopped: "Download stopped.",
                     available: "LiveBarn offers a 30-minute download for this block."
-                })[root.downloadStatus] ?? "Open LiveBarn to check download availability."
+                })[root.downloadStatus] ?? (root.downloadStatus.startsWith("Downloading ")
+                    ? root.downloadStatus : "Open LiveBarn to check download availability.")
+            }
+            Button {
+                visible: root.downloadStatus === "available"
+                text: "Save current block…"
+                onClicked: root.checkAccess(true)
             }
             Button {
                 text: "Check downloads"
