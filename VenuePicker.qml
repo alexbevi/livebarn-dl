@@ -110,6 +110,7 @@ Popup {
             visible: !!picker.surface
             ComboBox {
                 id: dates
+                objectName: "recordingDate"
                 model: picker.venue ? picker.directory.dates(picker.venue.zone) : []
                 Layout.preferredWidth: 155
             }

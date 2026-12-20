@@ -4,7 +4,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from PySide6.QtCore import QUrl, Signal
+from PySide6.QtCore import QTimer, QUrl, Signal
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QFileDialog, QMainWindow
@@ -29,7 +29,9 @@ class Browser(QMainWindow):
         bar = self.addToolBar("LiveBarn")
         bar.addAction("Back", self.view.back)
         bar.addAction("Reload", self.view.reload)
-        bar.addAction("Fill sign-in field", self.fill)
+        self.login = bar.addAction("Sign in from config", self.sign_in)
+        self.awaiting_password = False
+        self.view.urlChanged.connect(self.password_step)
         self.download = None
         self.cancel = bar.addAction("Cancel download", self.cancel_download)
         self.cancel.setEnabled(False)
@@ -38,6 +40,7 @@ class Browser(QMainWindow):
         self.playback = Playback(self.view)
         self.playback.message.connect(self.statusBar().showMessage)
         self.view.loadFinished.connect(self.watch_recording)
+        self.view.urlChanged.connect(self.watch_recording)
         self.view.page().setAudioMuted(True)
         self.return_after_login = False
         self.view.urlChanged.connect(self.after_login)
@@ -57,8 +60,8 @@ class Browser(QMainWindow):
             self.return_after_login = False
             self.open_recording()
 
-    def watch_recording(self, ok):
-        if ok and self.recording and self.view.url() == video_url(self.recording):
+    def watch_recording(self, event):
+        if self.recording and self.view.url() == video_url(self.recording) and not self.playback.request:
             self.playback.watch(self.recording)
 
     def open_recording(self):
@@ -118,7 +121,12 @@ class Browser(QMainWindow):
         else:
             self.statusBar().showMessage("Download stopped. " + request.interruptReasonString())
 
-    def fill(self):
+    def password_step(self, url):
+        if self.awaiting_password and url.host() == "auth.watch.livebarn.com" and url.path() == "/u/login/password":
+            self.awaiting_password = False
+            QTimer.singleShot(1400, self, self.sign_in)
+
+    def sign_in(self):
         try:
             account = tomllib.loads(CONFIG.read_text(encoding="utf8"))["livebarn"]
         except (OSError, ValueError, KeyError):
@@ -134,8 +142,8 @@ class Browser(QMainWindow):
             return
         field = "password" if url == PASSWORD else "email"
         value = account.get(field)
-        if not isinstance(value, str) or not value:
-            self.on_filled(False)
+        if not isinstance(value, str) or not value or not isinstance(account.get("email"), str):
+            self.submitted(False)
             return
 
         # Recheck after navigation and never send both credentials to the email page.
@@ -150,10 +158,18 @@ class Browser(QMainWindow):
                 }
                 input.value = %s;
                 input.dispatchEvent(new Event('input', {bubbles:true}));
+                const label = input.type === 'password' ? "LOGIN" : "CONTINUE";
+                const submit = [...document.querySelectorAll("button")].find(b =>
+                    b.innerText.trim().toUpperCase() === label && b.offsetWidth);
+                if (!submit || submit.disabled) return false;
+                submit.click();
                 return true;
             })()
         """ % (json.dumps(url), field, json.dumps(account.get("email", "").lower()), json.dumps(value))
-        self.view.page().runJavaScript(script, QWebEngineScript.ApplicationWorld, self.on_filled)
+        self.awaiting_password = url == SIGN_IN
+        self.view.page().runJavaScript(script, QWebEngineScript.ApplicationWorld, self.submitted)
 
-    def on_filled(self, filled):
-        self.statusBar().showMessage("Field filled." if filled else "Check config.toml or sign in manually.")
+    def submitted(self, ok):
+        if not ok:
+            self.awaiting_password = False
+        self.statusBar().showMessage("Signing in…" if ok else "Check config.toml or sign in manually.", 5000)
