@@ -27,3 +27,5 @@ On LiveBarn’s single-stream prompt, Rinkcut stops the other stream once to res
 Mark both ends and choose **Export MP4**. For each block, Rinkcut fetches only the playlist chunks touching your selection, then trims and joins them locally. This supports completed, unencrypted MPEG-TS playlists. **Retry block** keeps completed blocks for the current export. Cancelling removes the temporary files. Chunk export has been verified with local HLS recordings.
 
 To build a local desktop bundle, install `pyinstaller==6.22.3` in the same environment and run `python package.py`. The app in `dist` uses installed FFmpeg tools and reads optional credentials from `~/.config/rinkcut/config.toml`.
+
+To test extraction without the editor, run `.venv/bin/python -m playlist_download clip.mp4 --start 989 --end 1049 --precise`. Paste an authorized LiveBarn media playlist URL at the hidden prompt. The times are seconds within one half-hour block.

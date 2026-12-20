@@ -21,3 +21,11 @@ class PlaylistTest(TestCase):
                      self.data.replace(b"600,", b"599,")):
             with self.assertRaises(ValueError):
                 clip_playlist(data, self.url, 0, 1000)
+
+
+class TransferErrorTest(TestCase):
+    def test_chunk_denial_hides_signed_url(self):
+        from playlist_download import transfer_error
+
+        error = b"[https] HTTP error 403 Forbidden at https://vod.livebarn.com/1.ts?sig=private"
+        self.assertEqual(transfer_error(error), "Chunk access denied (HTTP 403).")

@@ -1,0 +1,204 @@
+"""Fetch and verify the HLS chunks covering an interval in one recording."""
+import re
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QProcess, QTimer, QUrl, Signal
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
+
+from export import block_streams, media_tool, probe_block
+from hls import clip_playlist, trusted
+from recordings import BLOCK_MS
+
+
+def transfer_error(stderr):
+    # FFmpeg errors can include signed URLs. Report only recognized causes.
+    if match := re.search(rb"HTTP error (401|403)\b", stderr):
+        return f"Chunk access denied (HTTP {match[1].decode()})."
+    if b"extension" in stderr and (b"allowed" in stderr or b"mismatch" in stderr):
+        return "FFmpeg rejected the chunk file extension."
+    if b"Protocol" in stderr and b"whitelist" in stderr:
+        return "FFmpeg rejected the chunk transport protocol."
+    return "FFmpeg could not download the selected chunks."
+
+
+class PlaylistDownload(QObject):
+    status = Signal(str)
+    progress = Signal(float)
+    ready = Signal(int, int)
+    failed = Signal(str, bool)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.active = False
+        self.reply = None
+        self.network = QNetworkAccessManager(self)
+        self.transfer = QProcess(self)
+        self.transfer.readyReadStandardOutput.connect(self.read_progress)
+        self.transfer.finished.connect(self.transferred)
+        self.transfer.errorOccurred.connect(self.process_error)
+        self.probe = QProcess(self)
+        self.probe.setStandardErrorFile(QProcess.nullDevice())
+        self.probe.finished.connect(self.verified)
+        self.probe.errorOccurred.connect(self.process_error)
+        self.timeout = QTimer(self, interval=60000, singleShot=True)
+        self.timeout.timeout.connect(lambda: self.fail("Playlist or chunk transfer timed out.", True))
+
+    def start(self, url, start, stop, target):
+        if self.active:
+            return
+        if not trusted(url.toString()) or not 0 <= start < stop <= BLOCK_MS:
+            self.failed.emit("Use an HTTPS LiveBarn playlist and a valid half-hour interval.", False)
+            return
+        if target.exists():
+            self.failed.emit("Choose a new temporary chunk file.", False)
+            return
+        self.active = True
+        self.start_ms, self.stop_ms, self.target = start, stop, target
+        self.timeout.start()
+        self.status.emit("Loading playlist…")
+        request = QNetworkRequest(url)
+        request.setAttribute(QNetworkRequest.RedirectPolicyAttribute, QNetworkRequest.ManualRedirectPolicy)
+        reply = self.reply = self.network.get(request)
+        reply.finished.connect(lambda: self.manifest(reply))
+
+    def manifest(self, reply):
+        reply.deleteLater()
+        if reply is not self.reply:
+            return
+        self.reply = None
+        status = reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
+        if status != 200:
+            denied = status in (401, 403)
+            detail = f" (HTTP {status})" if status else ""
+            message = "Playlist access denied" if denied else "Could not load playlist"
+            self.fail(f"{message}{detail}.", not denied)
+            return
+        try:
+            data, self.offset, self.duration = clip_playlist(
+                bytes(reply.readAll()), reply.url().toString(QUrl.FullyEncoded), self.start_ms, self.stop_ms)
+        except ValueError as error:
+            self.fail(str(error), True)
+            return
+        self.status.emit("Downloading chunks…")
+        self.transfer.start(media_tool("ffmpeg"), [
+            "-v", "warning", "-xerror", "-nostdin", "-n", "-progress", "pipe:1",
+            "-protocol_whitelist", "pipe,https,tls,tcp", "-f", "hls", "-i", "pipe:0",
+            "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", str(self.target)])
+        self.transfer.write(data)
+        self.transfer.closeWriteChannel()
+
+    def read_progress(self):
+        while self.transfer.canReadLine():
+            line = bytes(self.transfer.readLine())
+            if line.startswith(b"out_time_us="):
+                value = line.partition(b"=")[2].strip()
+                if value.isdigit() and self.active:
+                    self.timeout.start()
+                    self.progress.emit(min(1, int(value) / (1000 * self.duration)))
+
+    def transferred(self, code, status):
+        stderr = bytes(self.transfer.readAllStandardError())
+        if not self.active:
+            return
+        message = transfer_error(stderr)
+        denied = "access denied" in message
+        if denied or code or status != QProcess.NormalExit:
+            self.fail(message, not denied)
+            return
+        self.timeout.start()
+        self.progress.emit(-1)
+        self.status.emit("Checking video…")
+        probe_block(self.probe, self.target)
+
+    def verified(self, code, status):
+        if not self.active:
+            return
+        try:
+            if code or status != QProcess.NormalExit:
+                raise ValueError("Cannot read the downloaded recording.")
+            block_streams(bytes(self.probe.readAllStandardOutput()), self.duration)
+        except ValueError as error:
+            self.fail(str(error), True)
+            return
+        self.timeout.stop()
+        self.active = False
+        self.ready.emit(self.offset, self.duration)
+
+    def process_error(self, error):
+        if self.active and error == QProcess.FailedToStart:
+            self.fail("Could not start FFmpeg or ffprobe. Check PATH.", False)
+
+    def cancel(self):
+        if not self.active:
+            return
+        self.active = False
+        self.timeout.stop()
+        if self.reply:
+            reply, self.reply = self.reply, None
+            reply.abort()
+        for process in (self.transfer, self.probe):
+            if process.state() != QProcess.NotRunning:
+                process.kill()
+                process.waitForFinished(2000)
+        try:
+            self.target.unlink(missing_ok=True)
+        except OSError:
+            return False
+        return True
+
+    def fail(self, message, retryable):
+        if self.cancel() is False:
+            self.failed.emit("Cannot remove the incomplete recording.", False)
+        else:
+            self.failed.emit(message, retryable)
+
+
+def main():
+    """Exercise the same extraction and final trim as the editor, without WebEngine."""
+    import argparse
+    import getpass
+    import sys
+    from tempfile import TemporaryDirectory
+
+    from PySide6.QtCore import QCoreApplication
+
+    from export import Export
+
+    parser = argparse.ArgumentParser(description="Export one interval from an authorized LiveBarn HLS playlist.")
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--start", type=float, default=0, help="Start in seconds within the block")
+    parser.add_argument("--end", type=float, default=1800, help="End in seconds within the block")
+    parser.add_argument("--precise", action="store_true", help="Re-encode for frame-accurate cuts")
+    args = parser.parse_args()
+    if not 0 <= args.start < args.end <= BLOCK_MS / 1000:
+        parser.error("Choose a range from 0 through 1800 seconds.")
+    start, stop = round(args.start * 1000), round(args.end * 1000)
+    if stop <= start:
+        parser.error("The selection must span at least one millisecond.")
+    target = args.output.expanduser().resolve()
+    if target.suffix.lower() != ".mp4" or target.exists() or not target.parent.is_dir():
+        parser.error("Choose a new .mp4 file in an existing directory.")
+
+    source = getpass.getpass("LiveBarn playlist URL: ") if sys.stdin.isatty() else sys.stdin.readline()
+    app = QCoreApplication([])
+    worker = PlaylistDownload(app)
+    exporter = Export(app)
+    worker.status.connect(lambda stage: print(stage, flush=True))
+
+    def finish(code, message):
+        print(message, file=sys.stderr if code else sys.stdout, flush=True)
+        app.exit(code)
+
+    with TemporaryDirectory(dir=target.parent) as directory:
+        partial = Path(directory) / "chunks.mp4"
+        worker.ready.connect(lambda offset, duration: exporter.run(
+            [partial], QUrl.fromLocalFile(str(target)), offset, stop - start, args.precise, durations=[duration]))
+        worker.failed.connect(lambda message, _: finish(1, message))
+        exporter.finished.connect(lambda file, message: finish(0, f"Saved {target}") if file.toString()
+                                  else finish(1, message))
+        QTimer.singleShot(0, lambda: worker.start(QUrl(source.strip()), start, stop, partial))
+        return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
