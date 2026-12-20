@@ -275,6 +275,11 @@ ApplicationWindow {
         else
             root.exporter.save(player.source, selectedFile, root.startMs, root.endMs, precise.checked)
     }
+    function reviewSaved() {
+        preview = false
+        player.pause()
+        clip.review(saved)
+    }
     Connections {
         target: root.exporter
         function onProgress(value) { root.progress = value }
@@ -283,6 +288,7 @@ ApplicationWindow {
             root.jobStatus = ""
             root.saved = file
             result.text = message || "Saved"
+            if (file.toString()) root.reviewSaved()
         }
     }
     MediaPlayer {
@@ -569,7 +575,7 @@ ApplicationWindow {
             Button {
                 visible: root.saved.toString() !== ""
                 text: "Play MP4"
-                onClicked: { player.pause(); clip.review(root.saved) }
+                onClicked: root.reviewSaved()
             }
             Button {
                 visible: root.busy
