@@ -112,11 +112,17 @@ ApplicationWindow {
     readonly property int totalMs: grouped ? blocks.length * blockMs : player.duration
     readonly property int first: Math.floor(startMs / blockMs)
     readonly property int last: endMs < 0 ? -1 : Math.ceil(endMs / blockMs) - 1
+    function issue(index) {
+        if (!blocks[index]) return ""
+        if (incomplete[camera + index]) return "Incomplete " + camera
+        return !online && !blocks[index][camera] ? camera + " missing" : ""
+    }
     readonly property string gap: {
         if (first >= 0 && last < blocks.length) {
             for (let i = first; i <= last; i++) {
-                if (incomplete[camera + i]) return "Incomplete " + camera + " block at " + blocks[i].time
-                if (!online && !blocks[i][camera]) return camera + " missing at " + blocks[i].time
+                const problem = issue(i)
+                if (problem)
+                    return problem + " · " + blocks[i].date + " " + blocks[i].time + "–" + stamp((i + 1) * blockMs).slice(0, 5)
             }
         }
         return ""
@@ -176,13 +182,14 @@ ApplicationWindow {
     property int startMs: -1
     property int endMs: -1
     readonly property bool marked: startMs >= 0 && endMs > startMs && endMs <= totalMs
-    readonly property bool canPreview: marked && !gap && !partialBlock && !collecting
+    readonly property bool canPreview: marked && !gap && !collecting
     property bool preview: false
+    readonly property bool canMark: !partialBlock && player.seekable && player.duration > 0
     function markStart() {
-        if (!partialBlock && player.seekable && positionMs < (endMs < 0 ? totalMs : endMs)) startMs = positionMs
+        if (canMark && positionMs < (endMs < 0 ? totalMs : endMs)) startMs = positionMs
     }
     function markEnd() {
-        if (!partialBlock && player.seekable && positionMs > Math.max(0, startMs) && positionMs <= totalMs) endMs = positionMs
+        if (canMark && positionMs > Math.max(0, startMs) && positionMs <= totalMs) endMs = positionMs
     }
     function playRange(fromMs = startMs) {
         if (!canPreview) return
@@ -197,7 +204,7 @@ ApplicationWindow {
     Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened && player.seekable; sequence: "I"; onActivated: root.markStart() }
     Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened && player.seekable; sequence: "O"; onActivated: root.markEnd() }
     Shortcut {
-        enabled: root.canPreview && !picker.opened && !clip.opened && player.seekable
+        enabled: root.canPreview && !picker.opened && !clip.opened
         sequence: "Shift+O"
         onActivated: root.playRange(Math.max(root.startMs, root.endMs - 5000))
     }
@@ -359,7 +366,7 @@ ApplicationWindow {
                     required property int index
                     width: 108
                     height: 40
-                    text: modelData.time + (!root.online && !modelData[root.camera] ? " · gap"
+                    text: modelData.time + (root.issue(index) ? " · gap"
                         : index === root.first ? " · in" : index === root.last ? " · out"
                         : root.marked && index > root.first && index < root.last ? " · full" : "")
                     highlighted: index === root.block
@@ -411,7 +418,7 @@ ApplicationWindow {
                 x: parent.width * root.startMs / Math.max(1, root.totalMs)
                 width: parent.width * (root.endMs - root.startMs) / Math.max(1, root.totalMs)
                 height: parent.height
-                color: root.gap ? "#b67542" : "#388876"
+                color: "#388876"
                 radius: 3
             }
             Repeater {
@@ -419,9 +426,10 @@ ApplicationWindow {
                 Rectangle {
                     required property int index
                     x: index * parent.width / Math.max(1, root.blocks.length)
-                    width: 2
+                    readonly property bool unavailable: !!root.issue(index)
+                    width: unavailable ? parent.width / root.blocks.length : 2
                     height: parent.height
-                    color: "#12171e"
+                    color: unavailable ? "#b67542" : "#12171e"
                 }
             }
             Rectangle {
@@ -488,18 +496,17 @@ ApplicationWindow {
             }
         }
         RowLayout {
-            enabled: !root.partialBlock && player.seekable && player.duration > 0
-            Button { text: "Set start   I"; onClicked: root.markStart() }
+            Button { enabled: root.canMark; text: "Set start   I"; onClicked: root.markStart() }
             Label { text: root.startMs < 0 ? "--:--:--" : root.stamp(root.startMs) }
             Item { Layout.preferredWidth: 20 }
-            Button { text: "Set end   O"; onClicked: root.markEnd() }
+            Button { enabled: root.canMark; text: "Set end   O"; onClicked: root.markEnd() }
             Label { text: root.endMs < 0 ? "--:--:--" : root.stamp(root.endMs) }
             Item { Layout.fillWidth: true }
             Label { text: root.marked ? root.clock(root.endMs - root.startMs) : ""; color: "#72ebc4" }
             Button { enabled: root.canPreview; text: "Play selection"; onClicked: root.playRange() }
         }
         Label {
-            visible: !!root.online && (!!root.gap || root.partialBlock)
+            visible: !!root.gap || root.partialBlock
             text: root.partialBlock ? "Partial recording · " + root.clock(player.duration) + " available. Venue timing is unverified." : root.gap
             color: "#ffb780"
         }
@@ -539,7 +546,6 @@ ApplicationWindow {
             CheckBox { id: precise; text: "Precise cuts"; enabled: !root.busy }
             Label { text: precise.checked ? "Re-encode" : "Fast copy · cuts may shift"; color: "#aab7c7" }
             Item { Layout.fillWidth: true }
-            Label { text: root.gap; visible: !!root.gap; color: "#ffb780" }
             Label { id: result; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Button {
                 visible: root.saved.toString() !== ""
@@ -554,7 +560,7 @@ ApplicationWindow {
             Button {
                 visible: !root.busy
                 text: "Export MP4"
-                enabled: root.marked && !root.busy && player.duration > 0 && !root.gap && (!root.online || root.downloadStatus === "available")
+                enabled: root.marked && !root.busy && !root.gap && (!root.online || root.downloadStatus === "available")
                 highlighted: true
                 onClicked: {
                     saveFile.selectedFile = root.suggestedFile()
