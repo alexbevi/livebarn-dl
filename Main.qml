@@ -39,6 +39,12 @@ ApplicationWindow {
     property var incomplete: ({})
     readonly property bool partialBlock: !!online && !!incomplete[camera + block]
     signal releaseStream()
+    signal checkDownload()
+    property string downloadStatus: ""
+    function checkAccess() {
+        downloadStatus = "checking"
+        checkDownload()
+    }
     function leavePreview() {
         if (online) releaseStream()
         online = null
@@ -141,6 +147,7 @@ ApplicationWindow {
         block = index
         if (online) {
             loadedCamera = ""
+            downloadStatus = ""
             player.source = ""
             pendingSeek = seek
             preview = continueRange
@@ -403,6 +410,26 @@ ApplicationWindow {
             visible: !!root.online && (!!root.gap || root.partialBlock)
             text: root.partialBlock ? "Partial recording · " + root.clock(player.duration) + " available. Venue timing is unverified." : root.gap
             color: "#ffb780"
+        }
+        RowLayout {
+            visible: !!root.online
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: "#c1cfdd"
+                text: ({
+                    "": "Check whether LiveBarn offers full blocks for this recording.",
+                    checking: "Checking LiveBarn…",
+                    premium: "LiveBarn requires Premium for 30-minute downloads.",
+                    camera: "LiveBarn changed camera. Reload this block to check again.",
+                    available: "LiveBarn offers a 30-minute download for this block."
+                })[root.downloadStatus] ?? "Open LiveBarn to check download availability."
+            }
+            Button {
+                text: "Check downloads"
+                enabled: !!root.loadedCamera && root.downloadStatus !== "checking"
+                onClicked: root.checkAccess()
+            }
         }
         RowLayout {
             visible: !root.online

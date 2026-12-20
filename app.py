@@ -48,6 +48,16 @@ def main():
             browser.target.clear()
             browser.view.load(QUrl("https://watch.livebarn.com/en/venue"))
 
+    def check_download():
+        from playback import download_menu
+        choice = browser.recording
+
+        def checked(status):
+            if browser.recording is choice:
+                window.setProperty("downloadStatus", status or "unavailable")
+
+        download_menu(browser.view, choice, checked)
+
     def preview(url):
         quiet_media_log()
         browser.hide()
@@ -113,6 +123,7 @@ def main():
             window.setProperty("blocks", files)
         window.folderReady(bool(files))
 
+    window.checkDownload.connect(check_download)
     window.releaseStream.connect(release)
     window.extendRequested.connect(extend)
     window.blockRequested.connect(request_block)
