@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from export import Export
+from recordings import recordings
 
 
 def main():
@@ -26,7 +27,15 @@ def main():
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("exporter", Export(engine))
     if len(sys.argv) > 1:
-        engine.setInitialProperties({"initialFile": QUrl.fromLocalFile(str(Path(sys.argv[1]).resolve()))})
+        path = Path(sys.argv[1]).resolve()
+        if path.is_dir():
+            blocks = recordings(path)
+            if not blocks:
+                print("No recording blocks found.", file=sys.stderr)
+                return 1
+            engine.setInitialProperties({"blocks": blocks})
+        else:
+            engine.setInitialProperties({"initialFile": QUrl.fromLocalFile(str(path))})
     engine.load(Path(__file__).with_name("Main.qml"))
     if not engine.rootObjects():
         return 1

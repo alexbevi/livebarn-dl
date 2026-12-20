@@ -22,6 +22,21 @@ ApplicationWindow {
     font.pixelSize: 14
     signal browseRequested()
     property url initialFile
+    property var blocks: []
+    property int block: 0
+    property string camera: "Auto"
+    readonly property bool grouped: blocks.length > 0
+    function openLocal(file) {
+        blocks = []
+        player.source = file
+        player.play()
+    }
+    function openBlock(index) {
+        block = index
+        player.source = blocks[index][camera] || ""
+        if (player.source.toString()) player.play()
+    }
+    Component.onCompleted: if (grouped) openBlock(0)
     property int startMs: 0
     property int endMs: -1
     readonly property int stopMs: endMs < 0 ? player.duration : endMs
@@ -48,7 +63,7 @@ ApplicationWindow {
     Shortcut { sequence: "Space"; onActivated: root.toggle() }
     FileDialog {
         id: openFile
-        onAccepted: { player.source = selectedFile; player.play() }
+        onAccepted: root.openLocal(selectedFile)
     }
     onClosing: close => {
         if (busy) close.accepted = false
@@ -104,6 +119,37 @@ ApplicationWindow {
             Button { text: "LiveBarn…"; onClicked: root.browseRequested() }
             Button { text: "Open recording…"; onClicked: openFile.open() }
         }
+        RowLayout {
+            visible: root.grouped
+            Label { text: root.grouped ? root.blocks[root.block].date : "" }
+            Repeater {
+                model: ["Auto", "Panoramic"]
+                Button {
+                    required property string modelData
+                    text: modelData
+                    highlighted: root.camera === modelData
+                    onClicked: { root.camera = modelData; root.openBlock(root.block) }
+                }
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 42
+                orientation: ListView.Horizontal
+                clip: true
+                spacing: 6
+                model: root.blocks
+                currentIndex: root.block
+                delegate: Button {
+                    required property var modelData
+                    required property int index
+                    width: 108
+                    height: 40
+                    text: modelData.time + (modelData[root.camera] ? "" : " · gap")
+                    highlighted: index === root.block
+                    onClicked: root.openBlock(index)
+                }
+            }
+        }
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -113,7 +159,7 @@ ApplicationWindow {
             Label {
                 anchors.centerIn: parent
                 visible: !player.source.toString() || player.error !== MediaPlayer.NoError
-                text: player.errorString || "Open a recording to begin"
+                text: player.errorString || (root.grouped ? root.camera + " unavailable for this block" : "Open a recording to begin")
             }
         }
         RowLayout {
@@ -146,7 +192,7 @@ ApplicationWindow {
             Button {
                 visible: root.saved.toString() !== ""
                 text: "Play MP4"
-                onClicked: { player.source = root.saved; player.play() }
+                onClicked: root.openLocal(root.saved)
             }
             Button {
                 visible: root.busy
