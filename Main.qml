@@ -21,12 +21,29 @@ ApplicationWindow {
     palette.highlightedText: "#112c24"
     font.pixelSize: 14
     property url initialFile
+    property int startMs: 0
+    property int endMs: -1
+    readonly property int stopMs: endMs < 0 ? player.duration : endMs
+    property bool preview: false
+    function markStart() {
+        if (player.position < stopMs) startMs = player.position
+    }
+    function markEnd() {
+        if (player.position > startMs) endMs = player.position
+    }
+    function playRange() {
+        player.position = startMs
+        preview = true
+        player.play()
+    }
+    Shortcut { sequence: "I"; onActivated: root.markStart() }
+    Shortcut { sequence: "O"; onActivated: root.markEnd() }
     function clock(ms) {
         const s = Math.floor(ms / 1000)
         return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
             .map(x => String(x).padStart(2, "0")).join(":")
     }
-    function toggle() { player.playing ? player.pause() : player.play() }
+    function toggle() { preview = false; player.playing ? player.pause() : player.play() }
     Shortcut { sequence: "Space"; onActivated: root.toggle() }
     FileDialog {
         id: openFile
@@ -39,6 +56,13 @@ ApplicationWindow {
         audioOutput: AudioOutput {}
         videoOutput: video
         autoPlay: true
+        onSourceChanged: { root.preview = false; root.startMs = 0; root.endMs = -1 }
+        onPositionChanged: {
+            if (root.preview && player.position >= root.stopMs) {
+                root.preview = false
+                pause()
+            }
+        }
     }
     ColumnLayout {
         anchors.fill: parent
@@ -68,9 +92,20 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 to: Math.max(1, player.duration)
                 value: player.position
-                onMoved: player.position = value
+                onMoved: { root.preview = false; player.position = value }
             }
             Label { text: root.clock(player.duration) }
+        }
+        RowLayout {
+            enabled: player.seekable && player.duration > 0
+            Button { text: "Set start   I"; onClicked: root.markStart() }
+            Label { text: root.clock(root.startMs) }
+            Item { Layout.preferredWidth: 20 }
+            Button { text: "Set end   O"; onClicked: root.markEnd() }
+            Label { text: root.clock(root.stopMs) }
+            Item { Layout.fillWidth: true }
+            Label { text: root.clock(root.stopMs - root.startMs); color: "#72ebc4" }
+            Button { text: "Play selection"; onClicked: root.playRange() }
         }
     }
 }
