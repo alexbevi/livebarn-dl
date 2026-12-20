@@ -1,12 +1,22 @@
 import json
 import math
 import os
+import shutil
+import sys
 import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QUrl, Signal, Slot
 
 from recordings import BLOCK_MS, selection
+
+
+def media_tool(name):
+    # Finder launches do not normally inherit Homebrew's PATH entries.
+    paths = os.environ.get("PATH", os.defpath)
+    if sys.platform == "darwin":
+        paths += ":/opt/homebrew/bin:/usr/local/bin"
+    return shutil.which(name, path=paths) or name
 
 
 def playlist(paths):
@@ -113,7 +123,7 @@ class Export(QObject):
         if self.pending:
             self.stage = "input"
             fields = "codec_type,codec_name,width,height,pix_fmt,time_base,sample_rate,channels"
-            self.process.start("ffprobe", [
+            self.process.start(media_tool("ffprobe"), [
                 "-v", "error", "-show_entries", f"stream={fields}:format=duration",
                 "-of", "json", str(self.pending[-1])])
             return
@@ -134,7 +144,7 @@ class Export(QObject):
             source.extend(["-map", "0:v:0", "-map", "0:a:0?"])
         args = cut_args(source, self.length, self.precise)
         self.stage = "export"
-        self.process.start("ffmpeg", [
+        self.process.start(media_tool("ffmpeg"), [
             "-progress", "pipe:1", "-v", "error", "-nostdin", "-n", *args, str(self.partial)])
 
     def check_input(self):
@@ -190,7 +200,7 @@ class Export(QObject):
             return
         if self.stage == "export":
             self.stage = "output"
-            self.process.start("ffprobe", ["-v", "error", "-select_streams", "v:0",
+            self.process.start(media_tool("ffprobe"), ["-v", "error", "-select_streams", "v:0",
                                           "-show_entries", "stream=duration", "-of", "csv=p=0",
                                           str(self.partial)])
             return
