@@ -1,5 +1,6 @@
 """LiveBarn's own sign-in and venue browser."""
 import json
+import sys
 import tomllib
 from pathlib import Path
 
@@ -8,7 +9,8 @@ from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
-CONFIG = Path(__file__).with_name("config.toml")
+CONFIG = (Path.home() / ".config" / "rinkcut" / "config.toml" if getattr(sys, "frozen", False)
+          else Path(__file__).with_name("config.toml"))
 SIGN_IN = "https://watch.livebarn.com/en/signin"
 
 

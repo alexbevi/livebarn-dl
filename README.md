@@ -17,3 +17,5 @@ Pick a camera. Scrub inside a block or click the lower timeline to jump between 
 **Find venue** searches LiveBarn’s public directory. Choose a surface, view and venue-local time. The last five venues appear first when the search is empty. The browser toolbar keeps your selection visible while you locate the recording.
 
 **LiveBarn** opens the official site. Sign in manually or copy [config.example.toml](config.example.toml) to `config.toml` and use **Fill sign-in field** on each screen. Keep the plaintext file private. Automatic recording discovery is still pending.
+
+To build a local desktop bundle, install `pyinstaller==6.22.3` in the same environment and run `python package.py`. The app in `dist` uses installed FFmpeg tools and reads optional credentials from `~/.config/rinkcut/config.toml`.

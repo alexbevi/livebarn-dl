@@ -1,0 +1,14 @@
+"""Build a local desktop bundle for the current OS."""
+from PyInstaller.__main__ import run
+
+if __name__ == "__main__":
+    run([
+        "--name", "Rinkcut", "--windowed", "--onedir",
+        "--specpath", "build", "--osx-bundle-identifier", "org.rinkcut.desktop",
+        "--hidden-import", "PySide6.QtMultimedia",
+        "--hidden-import", "PySide6.QtQuick",
+        "--add-data", "../Main.qml:.",
+        "--add-data", "../SavedClip.qml:.",
+        "--add-data", "../VenuePicker.qml:.",
+        "app.py",
+    ])
