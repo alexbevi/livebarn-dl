@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QUrl, Signal, Slot
 
-from recordings import selection
+from recordings import BLOCK_MS, selection
 
 
 def playlist(paths):
@@ -19,11 +19,43 @@ def playlist(paths):
     return "".join(lines)
 
 
+def normalized_inputs(parts, start, length):
+    """Decode each selected interval independently, then encode the joined result once."""
+    video = next(s for s in parts[0][1] if s["codec_type"] == "video")
+    width, height = video["width"], video["height"]
+    with_audio = any(s["codec_type"] == "audio" for _, streams in parts for s in streams)
+    args, filters, labels = [], [], []
+    for i, (path, streams) in enumerate(parts):
+        keep = min(length, BLOCK_MS - start)
+        seconds = keep / 1000
+        args.extend(["-ss", str(start / 1000), "-t", str(seconds), "-i", str(path)])
+        filters.append(f"[{i}:v:0]setpts=PTS-STARTPTS,"
+                       f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                       f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v{i}]")
+        labels.append(f"[v{i}]")
+        if with_audio:
+            if any(s["codec_type"] == "audio" for s in streams):
+                source = f"[{i}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad"
+            else:
+                source = "anullsrc=r=48000:cl=stereo"
+            filters.append(f"{source},atrim=duration={seconds},asetpts=PTS-STARTPTS[a{i}]")
+            labels.append(f"[a{i}]")
+        length -= keep
+        start = 0
+
+    outputs = "[video][audio]" if with_audio else "[video]"
+    filters.append(f"{''.join(labels)}concat=n={len(parts)}:v=1:a={int(with_audio)}{outputs}")
+    args.extend(["-filter_complex", ";".join(filters), "-map", "[video]"])
+    if with_audio:
+        args.extend(["-map", "[audio]"])
+    return args
+
+
 def cut_args(source, length, precise):
     codec = (["-c:v", "libx264", "-crf", "18", "-preset", "medium",
               "-c:a", "aac", "-b:a", "192k"] if precise else ["-c", "copy"])
     return [*source, "-t", str(length / 1000),
-            "-map", "0:v:0", "-map", "0:a:0?", *codec, "-movflags", "+faststart"]
+            *codec, "-movflags", "+faststart"]
 
 
 class Export(QObject):
@@ -68,21 +100,12 @@ class Export(QObject):
             self.finished.emit(QUrl(), "Cannot write to that folder.")
             return
         self.partial = Path(self.temp.name) / "clip.mp4"
-        source = ["-ss", str(start / 1000)]
-        if len(paths) == 1:
-            source.extend(["-i", str(paths[0])])
-        else:
-            manifest = self.partial.with_suffix(".ffconcat")
-            try:
-                manifest.write_text(playlist(paths), encoding="utf8")
-            except (OSError, ValueError):
-                self.finish("Cannot prepare the recording list.")
-                return
-            source.extend(["-f", "concat", "-safe", "0", "-i", str(manifest)])
-        self.args = cut_args(source, length, precise)
+        self.parts = []
+        self.start = start
+        self.precise = precise
+        self.paths = paths
         self.cancelled = False
         self.pending = list(reversed(paths)) if len(paths) > 1 else []
-        self.layout = None
         self.length = length
         self.next_input()
 
@@ -94,9 +117,25 @@ class Export(QObject):
                 "-v", "error", "-show_entries", f"stream={fields}:format=duration",
                 "-of", "json", str(self.pending[-1])])
             return
+        if self.parts and any(streams != self.parts[0][1] for _, streams in self.parts):
+            source = normalized_inputs(self.parts, self.start, self.length)
+        else:
+            source = ["-ss", str(self.start / 1000)]
+            if len(self.paths) == 1:
+                source.extend(["-i", str(self.paths[0])])
+            else:
+                manifest = self.partial.with_suffix(".ffconcat")
+                try:
+                    manifest.write_text(playlist(self.paths), encoding="utf8")
+                except (OSError, ValueError):
+                    self.finish("Cannot prepare the recording list.")
+                    return
+                source.extend(["-f", "concat", "-safe", "0", "-i", str(manifest)])
+            source.extend(["-map", "0:v:0", "-map", "0:a:0?"])
+        args = cut_args(source, self.length, self.precise)
         self.stage = "export"
         self.process.start("ffmpeg", [
-            "-progress", "pipe:1", "-v", "error", "-nostdin", "-n", *self.args, str(self.partial)])
+            "-progress", "pipe:1", "-v", "error", "-nostdin", "-n", *args, str(self.partial)])
 
     def check_input(self):
         path = self.pending.pop()
@@ -112,10 +151,10 @@ class Export(QObject):
         if not math.isfinite(duration) or abs(duration - 1800) > 1:
             self.finish(f"{path.name} is not a full half-hour block.")
             return
-        if self.layout is not None and self.layout != streams:
-            self.finish(f"Incompatible audio or video in {path.name}.")
+        if self.parts and self.parts[0][1] != streams and not self.precise:
+            self.finish("Block formats differ. Select Precise cuts to convert and join them.")
             return
-        self.layout = streams
+        self.parts.append((path, streams))
         self.next_input()
 
     @Slot()
