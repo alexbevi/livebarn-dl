@@ -54,6 +54,8 @@ class Browser(QMainWindow):
             return
         if url.path() == "/en/signin":
             self.return_after_login = True
+            self.show()
+            self.raise_()
         elif url.path().startswith("/en/video/"):
             self.return_after_login = False
         elif self.return_after_login and url.path() == "/en/favorite":

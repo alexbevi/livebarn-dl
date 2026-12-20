@@ -44,6 +44,8 @@ def main():
         if browser and browser.recording:
             browser.playback.stop()
             browser.recording = None
+            browser.target.hide()
+            browser.target.clear()
             browser.view.load(QUrl("https://watch.livebarn.com/en/venue"))
 
     def preview(url):

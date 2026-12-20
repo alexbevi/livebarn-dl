@@ -1,7 +1,7 @@
 """Observe the selected VOD in the signed-in LiveBarn player."""
 import json
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtCore import QElapsedTimer, QObject, QTimer, QUrl, Signal
 from PySide6.QtWebEngineCore import QWebEngineScript
 
 
@@ -57,6 +57,7 @@ class Playback(QObject):
     def __init__(self, view):
         super().__init__(view)
         self.view = view
+        self.elapsed = QElapsedTimer()
         self.timer = QTimer(self)
         self.timer.setInterval(500)
         self.timer.timeout.connect(self.inspect)
@@ -71,10 +72,15 @@ class Playback(QObject):
         self.stop()
         self.request = dict(choice)
         self.message.emit("Connecting to LiveBarn…")
+        self.elapsed.start()
         self.timer.start()
 
     def inspect(self):
         choice = self.request
+        if self.elapsed.hasExpired(45000):
+            self.stop()
+            self.message.emit("Preview timed out. Select the block to retry or open LiveBarn.")
+            return
         target = video_url(choice)
         if self.view.url() != target:
             self.stop()
