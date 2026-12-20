@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from recordings import recordings, selection
+from recordings import recordings, selection, venue_blocks
 
 
 class SelectionTest(TestCase):
@@ -16,3 +16,7 @@ class SelectionTest(TestCase):
             self.assertEqual(selection(blocks, "Auto", 300000, 1800000), ([first.resolve()], 300000))
             with self.assertRaisesRegex(ValueError, "Auto missing at 00:00"):
                 selection(blocks, "Auto", 300000, 1800001)
+
+    def test_five_block_window_across_midnight(self):
+        slots = venue_blocks({"date": "2026-12-31", "time": "23:30"}, 5)
+        self.assertEqual(slots[-1], {"date": "2027-01-01", "time": "01:30"})

@@ -32,6 +32,7 @@ ApplicationWindow {
     font.pixelSize: 14
     SavedClip { id: clip }
     property var online: null
+    signal extendRequested()
     signal blockRequested(int index, string camera)
     property string previewStatus: ""
     property string loadedCamera: ""
@@ -304,6 +305,7 @@ ApplicationWindow {
                 spacing: 6
                 model: root.blocks
                 currentIndex: root.block
+                onCountChanged: if (root.online && count > 4) positionViewAtEnd()
                 delegate: Button {
                     required property var modelData
                     required property int index
@@ -315,6 +317,11 @@ ApplicationWindow {
                     highlighted: index === root.block
                     onClicked: root.openBlock(index)
                 }
+            }
+            Button {
+                visible: !!root.online
+                text: "+30 min"
+                onClicked: root.extendRequested()
             }
         }
         Rectangle {

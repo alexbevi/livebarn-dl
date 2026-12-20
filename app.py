@@ -54,6 +54,12 @@ def main():
         window.openPreview(url)
         window.requestActivate()
 
+    def extend():
+        if slots:
+            last = slots[-1]
+            slots.append(venue_blocks(last, 2)[1])
+            window.setProperty("blocks", slots)
+
     def request_block(index, camera):
         block = slots[index]
         browser.set_recording(dict(browser.recording, **block, camera=camera))
@@ -108,6 +114,7 @@ def main():
         window.folderReady(bool(files))
 
     window.releaseStream.connect(release)
+    window.extendRequested.connect(extend)
     window.blockRequested.connect(request_block)
     window.folderRequested.connect(open_folder)
     window.browseRequested.connect(browse)
