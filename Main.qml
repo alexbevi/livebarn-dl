@@ -260,7 +260,7 @@ ApplicationWindow {
     property real writeProgress: -1
     property bool writing: false
     readonly property real overallProgress: online
-        ? 0.9 * downloadProgress + 0.1 * Math.max(0, writeProgress)
+        ? 0.90 * downloadProgress + 0.1 * Math.max(0, writeProgress)
         : writeProgress
     readonly property int overallPercent: Math.min(99, Math.floor(Math.max(0, overallProgress) * 100))
     property bool busy: false
@@ -383,65 +383,141 @@ ApplicationWindow {
     Popup {
         objectName: "exportPopup"
         anchors.centerIn: parent
+        width: Math.min(560, parent.width - 48)
         visible: root.busy || !!root.exportError
         modal: true
         focus: true
         closePolicy: Popup.NoAutoClose
-        background: Rectangle { color: "#1b2530"; radius: 8 }
-        padding: 24
+        background: Rectangle { color: "#171f29"; radius: 16; border.color: "#344353" }
+        padding: 22
         ColumnLayout {
+            width: parent.width
             spacing: 14
-            Label {
-                text: root.exportError ? "Export stopped" : root.canRetry ? "Export paused" : "Exporting MP4"
-                font.pixelSize: 20
-                font.bold: true
-                color: root.exportError || root.canRetry ? "#ffb780" : "#72ebc4"
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: root.exportError ? "Export stopped" : root.canRetry ? "Export paused" : "Exporting MP4"
+                    font.pixelSize: 22
+                    font.bold: true
+                    color: root.exportError || root.canRetry ? "#ffb780" : "#eff4fc"
+                }
+                Label {
+                    visible: root.marked
+                    text: root.clock(root.endMs - root.startMs)
+                    font.pixelSize: 13
+                    color: "#aab7c7"
+                }
             }
             Label {
-                Layout.preferredWidth: 440
-                wrapMode: Text.Wrap
-                text: root.marked ? root.stamp(root.startMs) + " – " + root.stamp(root.endMs)
-                    + "   ·   " + root.clock(root.endMs - root.startMs) : ""
+                visible: root.marked
+                text: root.stamp(root.startMs) + " – " + root.stamp(root.endMs)
+                color: "#aab7c7"
+                font.pixelSize: 13
+            }
+            Rectangle {
+                visible: root.busy
+                Layout.fillWidth: true
+                implicitHeight: progressCard.implicitHeight + 28
+                color: "#101720"
+                radius: 10
+                border.color: "#283646"
+                ColumnLayout {
+                    id: progressCard
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 9
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Overall progress"
+                            font.bold: true
+                        }
+                        Label {
+                            objectName: "overallPercent"
+                            text: root.overallProgress < 0 ? "Preparing…" : root.overallPercent + "%"
+                            color: "#72ebc4"
+                            font.bold: true
+                            font.pixelSize: 18
+                        }
+                    }
+                    ProgressBar {
+                        id: overallBar
+                        Layout.fillWidth: true
+                        value: Math.max(0, root.overallProgress)
+                        Accessible.name: "Overall export progress"
+                        background: Rectangle { implicitHeight: 7; radius: 4; color: "#293849" }
+                        contentItem: Item {
+                            Rectangle {
+                                width: parent.width * overallBar.visualPosition
+                                height: parent.height
+                                radius: 4
+                                color: "#72ebc4"
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: root.jobStatus
+                            color: root.canRetry ? "#ffb780" : "#c1cfdd"
+                            font.pixelSize: 13
+                        }
+                        Label {
+                            objectName: "stepPercent"
+                            visible: root.progress >= 0 && !root.canRetry && !!root.online
+                            text: (root.writing ? "Write " : "Block ") + Math.round(root.progress * 100) + "%"
+                            color: "#c1cfdd"
+                            font.pixelSize: 13
+                        }
+                    }
+                }
             }
             Label {
-                Layout.preferredWidth: 440
+                visible: !!root.exportError
+                Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: root.exportError || (root.jobStatus + (root.progress >= 0 && !root.canRetry
-                    ? "   " + Math.round(root.progress * 100) + "%" : ""))
+                text: root.exportError
+                color: "#ffb780"
             }
             Label {
                 visible: !!root.exportError
                 text: "No MP4 was saved. Your selection is still marked."
-                color: "#c1cfdd"
+                color: "#aab7c7"
+                font.pixelSize: 13
             }
-            ProgressBar {
-                visible: root.busy && !root.canRetry
-                Layout.fillWidth: true
-                indeterminate: root.progress < 0
-                value: Math.max(0, root.progress)
-            }
-            ListView {
-                id: exportLog
-                objectName: "exportLog"
+            Rectangle {
                 visible: root.showExportDetails
                 Layout.fillWidth: true
                 Layout.preferredHeight: 180
-                clip: true
-                spacing: 6
-                model: activity
-                onVisibleChanged: if (visible) Qt.callLater(positionViewAtEnd)
-                ScrollBar.vertical: ScrollBar {}
-                delegate: RowLayout {
-                    required property string time
-                    required property string message
-                    width: exportLog.width - 12
-                    Label { text: parent.time; color: "#aab7c7"; font.pixelSize: 12 }
-                    Label {
-                        text: parent.message
-                        textFormat: Text.PlainText
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        font.pixelSize: 12
+                color: "#111821"
+                radius: 8
+                border.color: "#283646"
+                ListView {
+                    id: exportLog
+                    objectName: "exportLog"
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    clip: true
+                    spacing: 7
+                    model: activity
+                    onVisibleChanged: if (visible) Qt.callLater(positionViewAtEnd)
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: RowLayout {
+                        required property string time
+                        required property string message
+                        width: exportLog.width - 12
+                        Label { text: parent.time; color: "#aab7c7"; font.pixelSize: 12 }
+                        Label {
+                            text: parent.message
+                            textFormat: Text.PlainText
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            font.pixelSize: 12
+                        }
                     }
                 }
             }
@@ -449,13 +525,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Button {
                     objectName: "exportDetailsToggle"
+                    flat: true
                     text: root.showExportDetails ? "Hide details" : "Show details"
                     onClicked: root.showExportDetails = !root.showExportDetails
                 }
                 Item { Layout.fillWidth: true }
-                Button { visible: root.canRetry; text: "Retry block"; onClicked: root.retryBlock() }
                 Button { visible: root.canRetry; text: "Open LiveBarn"; onClicked: root.browseRequested() }
                 Button { visible: root.busy; text: "Cancel export"; onClicked: root.cancelJob() }
+                Button { visible: root.canRetry; highlighted: true; text: "Retry block"; onClicked: root.retryBlock() }
                 Button {
                     visible: !!root.exportError
                     text: "Back to selection"
