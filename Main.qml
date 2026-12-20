@@ -32,9 +32,24 @@ ApplicationWindow {
     font.pixelSize: 14
     SavedClip { id: clip }
     property var online: null
-    function openPreview(file, choice) {
-        openLocal(file)
+    signal blockRequested(int index, string camera)
+    property string previewStatus: ""
+    function startPreview(choice, slots) {
+        preview = false
+        player.stop()
+        block = 0
+        startMs = 0
+        endMs = -1
         online = choice
+        camera = choice.camera
+        blocks = slots
+        openBlock(0)
+    }
+    function openPreview(file) {
+        if (!online) return
+        previewStatus = ""
+        player.source = file
+        player.play()
     }
     property url downloaded
     function offerDownload(file) {
@@ -71,7 +86,7 @@ ApplicationWindow {
     readonly property int first: Math.floor(startMs / blockMs)
     readonly property int last: Math.ceil(stopMs / blockMs) - 1
     readonly property string gap: {
-        if (grouped) {
+        if (grouped && !online) {
             for (let i = first; i <= last; i++)
                 if (!blocks[i][camera]) return camera + " missing at " + blocks[i].time
         }
@@ -99,6 +114,13 @@ ApplicationWindow {
         preview = false
         pendingSeek = seek
         block = index
+        if (online) {
+            player.source = ""
+            preview = continueRange
+            previewStatus = "Connecting to LiveBarn…"
+            blockRequested(index, camera)
+            return
+        }
         const next = blocks[index][camera] || ""
         if (player.source.toString() === next.toString()) {
             pendingSeek = -1
@@ -225,8 +247,7 @@ ApplicationWindow {
             visible: !!root.online
             Layout.fillWidth: true
             elide: Text.ElideRight
-            text: root.online ? [root.online.venue, root.online.surface, root.online.date,
-                root.online.time, root.online.camera].join("   ·   ") : ""
+            text: root.online ? [root.online.venue, root.online.surface, root.online.zone, "Preview"].join("   ·   ") : ""
         }
         RowLayout {
             visible: root.grouped
@@ -253,7 +274,7 @@ ApplicationWindow {
                     required property int index
                     width: 108
                     height: 40
-                    text: modelData.time + (!modelData[root.camera] ? " · gap"
+                    text: modelData.time + (!root.online && !modelData[root.camera] ? " · gap"
                         : index === root.first ? " · in" : index === root.last ? " · out"
                         : index > root.first && index < root.last ? " · full" : "")
                     highlighted: index === root.block
@@ -270,7 +291,7 @@ ApplicationWindow {
             Label {
                 anchors.centerIn: parent
                 visible: !player.source.toString() || player.error !== MediaPlayer.NoError
-                text: player.errorString || (root.grouped ? root.camera + " unavailable for this block" : "Open a recording to begin")
+                text: root.online ? (root.previewStatus || "Preview unavailable. Try the block again.") : player.errorString || (root.grouped ? root.camera + " unavailable for this block" : "Open a recording to begin")
             }
         }
         RowLayout {

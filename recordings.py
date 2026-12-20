@@ -6,6 +6,13 @@ from PySide6.QtCore import QUrl
 BLOCK_MS = 1_800_000
 
 
+def venue_blocks(choice, count=4):
+    """Candidate slots only. LiveBarn determines whether a recording exists."""
+    first = datetime.fromisoformat(f"{choice['date']}T{choice['time']}")
+    slots = [first + timedelta(minutes=i * 30) for i in range(count)]
+    return [dict(date=t.strftime("%Y-%m-%d"), time=t.strftime("%H:%M")) for t in slots]
+
+
 def recordings(folder: Path):
     """One folder per rink and surface. Retain empty slots between source files."""
     slots = {}

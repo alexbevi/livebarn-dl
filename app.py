@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from export import Export
-from recordings import recordings
+from recordings import recordings, venue_blocks
 from venues import Venues
 
 
@@ -14,23 +14,31 @@ def main():
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)
     browser = None
+    slots = []
 
     def preview(url):
         browser.hide()
-        window.openPreview(url, browser.recording)
+        window.openPreview(url)
         window.requestActivate()
 
+    def request_block(index, camera):
+        block = slots[index]
+        browser.set_recording(dict(browser.recording, **block, camera=camera))
+
     def browse(recording=None):
-        nonlocal browser
+        nonlocal browser, slots
         if browser is None:
             from livebarn import Browser
             browser = Browser()
             browser.recordingReady.connect(window.offerDownload)
             browser.playback.ready.connect(preview)
+            browser.playback.message.connect(lambda text: window.setProperty("previewStatus", text))
         if recording:
             choice = recording.toVariant()
             venues.remember(choice)
-            browser.set_recording(choice)
+            browser.recording = choice
+            slots = venue_blocks(choice)
+            window.startPreview(choice, slots)
         browser.show()
         browser.raise_()
         browser.activateWindow()
@@ -66,6 +74,7 @@ def main():
             window.setProperty("blocks", files)
         window.folderReady(bool(files))
 
+    window.blockRequested.connect(request_block)
     window.folderRequested.connect(open_folder)
     window.browseRequested.connect(browse)
     window.recordingRequested.connect(browse)
