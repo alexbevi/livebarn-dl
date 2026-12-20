@@ -3,6 +3,8 @@ import json
 from PySide6.QtCore import QDateTime, QObject, QSettings, QTimeZone, QUrl, Signal, Slot
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
+from recordings import venue_instant
+
 # The public directory used by https://www.livebarn.com/venue-search.
 DIRECTORY = "https://watchapi.livebarn.com/api/v2.0.0/staticdata/venues"
 
@@ -65,6 +67,10 @@ class Venues(QObject):
         others = [item for item in self.recent if item["venueId"] != entry["venueId"]]
         self.recent = [entry, *others[:4]]
         self.settings.setValue("recentVenues", self.recent)
+
+    @Slot(str, str, str, result=bool)
+    def validTime(self, date, time, zone):
+        return venue_instant(date, time, zone) is not None
 
     @Slot(str, result="QStringList")
     def dates(self, zone):

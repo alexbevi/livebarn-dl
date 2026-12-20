@@ -11,6 +11,8 @@ Popup {
     property var results: []
     readonly property var venue: results[list.currentIndex]
     readonly property var surface: venue?.surfaces[sheets.currentIndex]
+    readonly property bool validTime: !!venue && !!dates.currentText && !!times.currentText
+                                      && directory.validTime(dates.currentText, times.currentText, venue.zone)
     modal: true
     anchors.centerIn: parent
     width: Math.min(720, parent.width - 48)
@@ -116,15 +118,20 @@ Popup {
             }
             ComboBox {
                 id: times
+                objectName: "recordingTime"
                 model: Array.from({length: 48}, (_, i) => String(i >> 1).padStart(2, "0") + (i % 2 ? ":30" : ":00"))
                 currentIndex: 36
                 Layout.preferredWidth: 105
             }
-            Label { text: "Venue time"; color: "#c1cfdd" }
-            Item { Layout.fillWidth: true }
+            Label {
+                text: picker.validTime ? "Venue time" : "Clock change · choose another time"
+                color: picker.validTime ? "#c1cfdd" : "#ffb780"
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
             Button {
                 text: "Continue to LiveBarn"
-                enabled: !!cameras.currentText && !!dates.currentText
+                enabled: !!cameras.currentText && picker.validTime
                 onClicked: picker.choose()
             }
         }

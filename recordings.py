@@ -1,9 +1,16 @@
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QDate, QDateTime, QTime, QTimeZone, QUrl
 
 BLOCK_MS = 1_800_000
+
+
+def venue_instant(date, time, zone):
+    # LiveBarn identifies a block by local clock time without a UTC offset.
+    local = QDateTime(QDate.fromString(date, "yyyy-MM-dd"), QTime.fromString(time, "HH:mm"),
+                      QTimeZone(zone.encode()), QDateTime.TransitionResolution.Reject)
+    return local.toSecsSinceEpoch() if local.isValid() else None
 
 
 def venue_blocks(choice, count=4):
