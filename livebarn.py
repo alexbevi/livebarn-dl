@@ -19,6 +19,13 @@ SIGN_IN = "https://watch.livebarn.com/en/signin"
 PASSWORD = "https://auth.watch.livebarn.com/u/login/password"
 
 
+def login_page(url):
+    page = QUrl(url)
+    page.setQuery(None)
+    page.setFragment(None)
+    return page.toString()
+
+
 def config_path():
     return Path(QSettings("Rinkcut", "Rinkcut").value("loginConfig", str(CONFIG), type=str))
 
@@ -67,6 +74,9 @@ class Browser(QMainWindow):
         self.awaiting_password = False
         self.session_check = QTimer(self, interval=350)
         self.session_check.timeout.connect(self.check_session)
+        self.login.setEnabled(False)
+        self.form_check = QTimer(self, interval=300)
+        self.form_check.timeout.connect(self.check_form)
         self.view.urlChanged.connect(self.password_step)
         self.download = None
         self.queue = None
@@ -189,9 +199,29 @@ class Browser(QMainWindow):
             self.statusBar().showMessage("Download stopped. " + request.interruptReasonString())
 
     def password_step(self, url):
-        if self.awaiting_password and url.host() == "auth.watch.livebarn.com" and url.path() == "/u/login/password":
-            self.awaiting_password = False
-            QTimer.singleShot(1400, self, self.sign_in)
+        self.login.setEnabled(False)
+        self.form_check.stop()
+        page = login_page(url)
+        if page in (SIGN_IN, PASSWORD):
+            self.form_check.start()
+
+    def check_form(self):
+        url = self.view.url()
+        password = url.host() == "auth.watch.livebarn.com"
+        field = "password" if password else "email"
+
+        def ready(visible):
+            if not visible or self.view.url() != url or not self.form_check.isActive():
+                return
+            self.form_check.stop()
+            self.login.setEnabled(True)
+            if password and self.awaiting_password:
+                self.awaiting_password = False
+                self.sign_in()
+
+        self.view.page().runJavaScript(
+            f"""!!document.querySelector('input[type={field}]')?.offsetWidth""",
+            QWebEngineScript.ApplicationWorld, ready)
 
     def sign_in(self):
         account = account_config()
@@ -206,10 +236,7 @@ class Browser(QMainWindow):
             self.statusBar().showMessage("Check config.toml or sign in manually.")
             return
 
-        page_url = self.view.url()
-        page_url.setQuery(None)
-        page_url.setFragment(None)
-        url = page_url.toString()
+        url = login_page(self.view.url())
         if url not in (SIGN_IN, PASSWORD):
             self.statusBar().showMessage("Only available on the LiveBarn sign-in page.")
             return
