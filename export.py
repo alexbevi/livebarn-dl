@@ -71,7 +71,7 @@ def normalized_inputs(parts, start, length):
         labels.append(f"[v{i}]")
         if with_audio:
             if any(s["codec_type"] == "audio" for s in streams):
-                source = f"[{i}:a:0]aresample=48000,aformat=channel_layouts=stereo,apad"
+                source = f"[{i}:a:0]aresample=48000:first_pts=0,aformat=channel_layouts=stereo,apad"
             else:
                 source = "anullsrc=r=48000:cl=stereo"
             filters.append(f"{source},atrim=duration={seconds},asetpts=PTS-STARTPTS[a{i}]")
