@@ -7,6 +7,7 @@ Button {
     id: field
     required property var dates
     required property string selected
+    readonly property bool calendarOpen: calendar.visible
     signal picked(string day)
     text: selected + "   ▾"
     Accessible.name: "Recording date " + selected

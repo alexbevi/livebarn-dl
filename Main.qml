@@ -224,10 +224,12 @@ ApplicationWindow {
         preview = true
         player.play()
     }
-    Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened && player.seekable; sequence: "I"; onActivated: root.markStart() }
-    Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened && player.seekable; sequence: "O"; onActivated: root.markEnd() }
+    readonly property bool playbackKeys: !collecting && !picker.visible && !clip.visible
+                                         && !previewDate.calendarOpen && !rink.popup.visible
+    Shortcut { enabled: root.playbackKeys && player.seekable; sequence: "I"; onActivated: root.markStart() }
+    Shortcut { enabled: root.playbackKeys && player.seekable; sequence: "O"; onActivated: root.markEnd() }
     Shortcut {
-        enabled: root.canPreview && !picker.opened && !clip.opened
+        enabled: root.canPreview && root.playbackKeys
         sequence: "Shift+O"
         onActivated: root.playRange(Math.max(root.startMs, root.endMs - 5000))
     }
@@ -240,10 +242,12 @@ ApplicationWindow {
         preview = false
         player.position = Math.max(0, Math.min(player.duration, player.position + ms))
     }
-    Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened; sequence: "Shift+Left"; onActivated: root.skip(-1000) }
-    Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened; sequence: "Shift+Right"; onActivated: root.skip(1000) }
+    Shortcut { enabled: root.playbackKeys && player.seekable; sequence: "Left"; onActivated: root.skip(-10000) }
+    Shortcut { enabled: root.playbackKeys && player.seekable; sequence: "Right"; onActivated: root.skip(10000) }
+    Shortcut { enabled: root.playbackKeys; sequence: "Shift+Left"; onActivated: root.skip(-1000) }
+    Shortcut { enabled: root.playbackKeys; sequence: "Shift+Right"; onActivated: root.skip(1000) }
     function toggle() { preview = false; player.playing ? player.pause() : player.play() }
-    Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened; sequence: "Space"; onActivated: root.toggle() }
+    Shortcut { enabled: root.playbackKeys; sequence: "Space"; onActivated: root.toggle() }
     FileDialog {
         id: openFile
         onAccepted: root.openLocal(selectedFile)
@@ -412,6 +416,7 @@ ApplicationWindow {
             visible: root.grouped
             Label { visible: !root.online; text: root.blocks[root.block]?.date ?? "" }
             RecordingDate {
+                id: previewDate
                 objectName: "previewDate"
                 visible: !!root.online
                 enabled: !root.busy && rink.currentIndex >= 0
@@ -470,8 +475,6 @@ ApplicationWindow {
         }
         RowLayout {
             Button { text: player.playing ? "Pause" : "Play"; onClicked: root.toggle() }
-            Button { text: "−5s"; onClicked: root.skip(-5000) }
-            Button { text: "+5s"; onClicked: root.skip(5000) }
             Label { text: root.clock(player.position) }
             Slider {
                 Layout.fillWidth: true

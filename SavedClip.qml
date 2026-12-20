@@ -18,6 +18,8 @@ Popup {
         player.play()
     }
     onClosed: { player.stop(); player.source = "" }
+    Shortcut { enabled: clip.opened && player.seekable; sequence: "Left"; onActivated: player.position = Math.max(0, player.position - 10000) }
+    Shortcut { enabled: clip.opened && player.seekable; sequence: "Right"; onActivated: player.position = Math.min(player.duration, player.position + 10000) }
     MediaPlayer {
         id: player
         objectName: "savedPlayer"
