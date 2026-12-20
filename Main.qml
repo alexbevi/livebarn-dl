@@ -256,6 +256,13 @@ ApplicationWindow {
         if (busy) close.accepted = false
     }
     property real progress: 0
+    property real downloadProgress: 0
+    property real writeProgress: -1
+    property bool writing: false
+    readonly property real overallProgress: online
+        ? 0.9 * downloadProgress + 0.1 * Math.max(0, writeProgress)
+        : writeProgress
+    readonly property int overallPercent: Math.min(99, Math.floor(Math.max(0, overallProgress) * 100))
     property bool busy: false
     property url saved
     FileDialog {
@@ -279,6 +286,9 @@ ApplicationWindow {
         lastLoggedPercent = 0
         showExportDetails = false
         root.progress = -1
+        downloadProgress = 0
+        writeProgress = -1
+        writing = false
         root.exportError = ""
         jobStatus = "Preparing export…"
         logExport(jobStatus)
@@ -315,9 +325,13 @@ ApplicationWindow {
     }
     Connections {
         target: root.exporter
-        function onStatus(message) { root.exportStage(message) }
+        function onStatus(message) {
+            root.writing = true
+            root.exportStage(message)
+        }
         function onProgress(value) {
             root.progress = value
+            if (root.writing && value >= 0) root.writeProgress = value
             const percent = Math.round(value * 100)
             if (percent >= root.lastLoggedPercent + 10 || (percent === 100 && root.lastLoggedPercent < 100)) {
                 root.lastLoggedPercent = percent

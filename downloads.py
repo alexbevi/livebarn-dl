@@ -8,9 +8,17 @@ from playlist_download import PlaylistDownload
 from recordings import BLOCK_MS
 
 
+def selection_progress(start, stop, index, progress):
+    """Weight each block by the part of the selection it contributes."""
+    completed = max(0, index * BLOCK_MS - start)
+    current = min(stop, (index + 1) * BLOCK_MS) - max(start, index * BLOCK_MS)
+    return min(1, (completed + max(0, current) * max(0, progress)) / (stop - start))
+
+
 class BlockDownloads(QObject):
     status = Signal(str)
     retryAvailable = Signal(bool)
+    overallProgress = Signal(float)
 
     def __init__(self, browser, exporter):
         super().__init__(browser)
@@ -20,7 +28,7 @@ class BlockDownloads(QObject):
         self.paused = False
         self.download = PlaylistDownload(self)
         self.download.status.connect(lambda stage: self.status.emit(f"{self.label} · {stage}"))
-        self.download.progress.connect(exporter.progress)
+        self.download.progress.connect(self.download_progress)
         self.download.ready.connect(self.downloaded)
         self.download.failed.connect(self.download_failed)
         self.timeout = QTimer(self, singleShot=True)
@@ -66,6 +74,7 @@ class BlockDownloads(QObject):
             return
         self.exporter.progress.emit(-1)
         index = self.index
+        self.overallProgress.emit(selection_progress(self.start_ms, self.stop_ms, index, 0))
         if index == len(self.queue):
             self.timeout.stop()
             self.exporter.run(self.paths, self.target, self.offset, self.stop_ms - self.start_ms,
@@ -92,6 +101,11 @@ class BlockDownloads(QObject):
         base = self.index * BLOCK_MS
         self.pending = Path(self.temp.name) / f"{self.index}.mp4"
         self.download.start(url, max(0, self.start_ms - base), min(BLOCK_MS, self.stop_ms - base), self.pending)
+
+    def download_progress(self, value):
+        self.exporter.progress.emit(value)
+        if value >= 0:
+            self.overallProgress.emit(selection_progress(self.start_ms, self.stop_ms, self.index, value))
 
     def downloaded(self, offset, duration):
         if not self.index:
