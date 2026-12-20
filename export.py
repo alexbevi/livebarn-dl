@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import tempfile
@@ -78,11 +79,44 @@ class Export(QObject):
                 self.finish("Cannot prepare the recording list.")
                 return
             source.extend(["-f", "concat", "-safe", "0", "-i", str(manifest)])
-        args = cut_args(source, length, precise)
+        self.args = cut_args(source, length, precise)
         self.cancelled = False
-        self.checking = False
+        self.pending = list(reversed(paths)) if len(paths) > 1 else []
+        self.layout = None
         self.length = length
-        self.process.start("ffmpeg", ["-progress", "pipe:1", "-v", "error", "-nostdin", "-n", *args, str(self.partial)])
+        self.next_input()
+
+    def next_input(self):
+        if self.pending:
+            self.stage = "input"
+            fields = "codec_type,codec_name,width,height,pix_fmt,time_base,sample_rate,channels"
+            self.process.start("ffprobe", [
+                "-v", "error", "-show_entries", f"stream={fields}:format=duration",
+                "-of", "json", str(self.pending[-1])])
+            return
+        self.stage = "export"
+        self.process.start("ffmpeg", [
+            "-progress", "pipe:1", "-v", "error", "-nostdin", "-n", *self.args, str(self.partial)])
+
+    def check_input(self):
+        path = self.pending.pop()
+        try:
+            data = json.loads(bytes(self.process.readAllStandardOutput()))
+            duration = float(data["format"]["duration"])
+            streams = data["streams"]
+            if not any(s["codec_type"] == "video" for s in streams):
+                raise ValueError
+        except (ValueError, KeyError, TypeError):
+            self.finish(f"Cannot read {path.name}.")
+            return
+        if not math.isfinite(duration) or abs(duration - 1800) > 1:
+            self.finish(f"{path.name} is not a full half-hour block.")
+            return
+        if self.layout is not None and self.layout != streams:
+            self.finish(f"Incompatible audio or video in {path.name}.")
+            return
+        self.layout = streams
+        self.next_input()
 
     @Slot()
     def cancel(self):
@@ -91,7 +125,7 @@ class Export(QObject):
             self.process.kill()
 
     def read_progress(self):
-        if self.checking:
+        if self.stage != "export":
             return
         while self.process.canReadLine():
             line = bytes(self.process.readLine())
@@ -109,10 +143,14 @@ class Export(QObject):
             self.finish("Export cancelled.")
             return
         if code or status != QProcess.NormalExit:
-            self.finish("FFmpeg could not export this recording.")
+            self.finish(f"Cannot read {self.pending[-1].name}." if self.pending
+                        else "Could not export this recording.")
             return
-        if not self.checking:
-            self.checking = True
+        if self.stage == "input":
+            self.check_input()
+            return
+        if self.stage == "export":
+            self.stage = "output"
             self.process.start("ffprobe", ["-v", "error", "-select_streams", "v:0",
                                           "-show_entries", "stream=duration", "-of", "csv=p=0",
                                           str(self.partial)])
