@@ -14,4 +14,6 @@ On Windows use `.venv\Scripts\python.exe`. For a four-block demo run `.venv/bin/
 
 Pick a camera. Scrub inside a block or click the lower timeline to jump between blocks. Space pauses, Shift+Left/Right moves one second, and I/O mark the start and end. Choose **Precise cuts** for exact timing.
 
+**Find venue** searches LiveBarn’s public directory. Choose a surface, view and venue-local time. The last five venues appear first when the search is empty. The browser toolbar keeps your selection visible while you locate the recording.
+
 **LiveBarn** opens the official site. Sign in manually or copy [config.example.toml](config.example.toml) to `config.toml` and use **Fill sign-in field** on each screen. Keep the plaintext file private. Automatic recording discovery is still pending.

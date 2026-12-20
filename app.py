@@ -22,7 +22,9 @@ def main():
             browser = Browser()
             browser.recordingReady.connect(window.offerDownload)
         if recording:
-            browser.set_recording(recording.toVariant())
+            choice = recording.toVariant()
+            venues.remember(choice)
+            browser.set_recording(choice)
         browser.show()
         browser.raise_()
         browser.activateWindow()
@@ -42,7 +44,8 @@ def main():
         else:
             initial["initialFile"] = QUrl.fromLocalFile(str(path))
     exporter = Export(engine, blocks)
-    engine.setInitialProperties(dict(initial, exporter=exporter, venues=Venues(engine)))
+    venues = Venues(engine)
+    engine.setInitialProperties(dict(initial, exporter=exporter, venues=venues))
     engine.load(Path(__file__).with_name("Main.qml"))
     if not engine.rootObjects():
         return 1

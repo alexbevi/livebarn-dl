@@ -22,6 +22,13 @@ Popup {
                 zone: venue.zone, date: dates.currentText, time: times.currentText, camera: cameras.currentText})
         close()
     }
+    onVenueChanged: Qt.callLater(restoreSurface)
+    function restoreSurface() {
+        if (!venue) return
+        const recent = venue.recent
+        sheets.currentIndex = Math.max(0, venue.surfaces.findIndex(item => item.id === recent?.surfaceId))
+        cameras.currentIndex = Math.max(0, cameras.find(recent?.camera ?? ""))
+    }
     function refresh() {
         results = directory.search(query.text)
         list.currentIndex = results.length ? 0 : -1
@@ -30,7 +37,7 @@ Popup {
         message = "Loading venues…"
         directory.load()
     }
-    onOpened: { query.forceActiveFocus(); load() }
+    onOpened: { query.clear(); query.forceActiveFocus(); load() }
     Connections {
         target: picker.directory
         function onLoaded(error) { picker.message = error; picker.refresh() }
@@ -66,7 +73,6 @@ Popup {
             model: picker.results
             clip: true
             spacing: 4
-            onCurrentIndexChanged: sheets.currentIndex = 0
             ScrollBar.vertical: ScrollBar {}
             delegate: ItemDelegate {
                 id: row
@@ -78,7 +84,7 @@ Popup {
                 contentItem: Column {
                     spacing: 4
                     Label { text: row.modelData.name; font.bold: true; elide: Text.ElideRight; width: parent.width }
-                    Label { text: row.modelData.location; color: "#c1cfdd" }
+                    Label { text: (row.modelData.recent ? "Recent   ·   " : "") + row.modelData.location; color: "#c1cfdd" }
                 }
             }
         }

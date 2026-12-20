@@ -1,6 +1,6 @@
 import json
 
-from PySide6.QtCore import QDateTime, QObject, QTimeZone, QUrl, Signal, Slot
+from PySide6.QtCore import QDateTime, QObject, QSettings, QTimeZone, QUrl, Signal, Slot
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 # The public directory used by https://www.livebarn.com/venue-search.
@@ -33,6 +33,8 @@ class Venues(QObject):
         self.network = QNetworkAccessManager(self)
         self.network.finished.connect(self.receive)
         self.rows = []
+        self.settings = QSettings("Rinkcut", "Rinkcut")
+        self.recent = self.settings.value("recentVenues", [], type=list)
         self.loading = False
 
     @Slot()
@@ -58,6 +60,12 @@ class Venues(QObject):
             return
         self.loaded.emit("")
 
+    def remember(self, recording):
+        entry = {key: recording[key] for key in ("venueId", "surfaceId", "camera")}
+        others = [item for item in self.recent if item["venueId"] != entry["venueId"]]
+        self.recent = [entry, *others[:4]]
+        self.settings.setValue("recentVenues", self.recent)
+
     @Slot(str, result="QStringList")
     def dates(self, zone):
         timezone = QTimeZone(zone.encode())
@@ -70,7 +78,15 @@ class Venues(QObject):
     def search(self, text):
         words = text.casefold().split()
         results = []
+        recent = {entry["venueId"]: entry for entry in self.recent}
+        if not words:
+            for venue_id, entry in recent.items():
+                row = next((row for row in self.rows if row["id"] == venue_id), None)
+                if row:
+                    results.append(dict(row, recent=entry))
         for row in self.rows:
+            if not words and row["id"] in recent:
+                continue
             key = (row["name"] + " " + row["location"]).casefold()
             if all(word in key for word in words):
                 results.append(row)
