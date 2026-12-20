@@ -20,6 +20,27 @@ def media_tool(name):
     return shutil.which(name, path=paths) or name
 
 
+def probe_block(process, path):
+    fields = "codec_type,codec_name,width,height,pix_fmt,time_base,sample_rate,channels,duration"
+    process.start(media_tool("ffprobe"), [
+        "-v", "error", "-show_entries", f"stream={fields}", "-of", "json", str(path)])
+
+
+def block_streams(output):
+    try:
+        streams = json.loads(output)["streams"]
+        video = next(s for s in streams if s["codec_type"] == "video")
+        duration = float(video["duration"])
+    except (ValueError, KeyError, TypeError, StopIteration):
+        raise ValueError("Cannot read video duration.") from None
+    if not math.isfinite(duration) or abs(duration - BLOCK_MS / 1000) > 1:
+        raise ValueError("Video is not a full half-hour block.")
+    # Durations can vary slightly between otherwise compatible recordings.
+    for stream in streams:
+        stream.pop("duration", None)
+    return streams
+
+
 def playlist(paths, start):
     lines = []
     for path in paths:
@@ -135,10 +156,7 @@ class Export(QObject):
     def next_input(self):
         if self.pending:
             self.stage = "input"
-            fields = "codec_type,codec_name,width,height,pix_fmt,time_base,sample_rate,channels"
-            self.process.start(media_tool("ffprobe"), [
-                "-v", "error", "-show_entries", f"stream={fields}:format=duration",
-                "-of", "json", str(self.pending[-1])])
+            probe_block(self.process, self.pending[-1])
             return
         if len(self.parts) > 1 and self.precise:
             source = normalized_inputs(self.parts, self.start, self.length)
@@ -163,16 +181,9 @@ class Export(QObject):
     def check_input(self):
         path = self.pending.pop()
         try:
-            data = json.loads(bytes(self.process.readAllStandardOutput()))
-            duration = float(data["format"]["duration"])
-            streams = data["streams"]
-            if not any(s["codec_type"] == "video" for s in streams):
-                raise ValueError
-        except (ValueError, KeyError, TypeError):
-            self.finish(f"Cannot read {path.name}.")
-            return
-        if not math.isfinite(duration) or abs(duration - 1800) > 1:
-            self.finish(f"{path.name} is not a full half-hour block.")
+            streams = block_streams(bytes(self.process.readAllStandardOutput()))
+        except ValueError as error:
+            self.finish(f"{path.name} · {error}")
             return
         if self.parts and self.parts[0][1] != streams and not self.precise:
             self.finish("Block formats differ. Select Precise cuts to convert and join them.")
