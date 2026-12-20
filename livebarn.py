@@ -34,6 +34,7 @@ class Browser(QMainWindow):
         self.awaiting_password = False
         self.view.urlChanged.connect(self.password_step)
         self.download = None
+        self.queue = None
         self.cancel = bar.addAction("Cancel download", self.cancel_download)
         self.cancel.setEnabled(False)
         self.view.page().profile().downloadRequested.connect(self.save_download)
@@ -71,7 +72,7 @@ class Browser(QMainWindow):
         self.playback.stop()
         self.view.load(video_url(self.recording))
 
-    def set_recording(self, recording):
+    def set_recording(self, recording, *, load=True):
         self.recording = recording
         self.target.clear()
         venue = recording["venue"]
@@ -81,9 +82,13 @@ class Browser(QMainWindow):
         self.target.addAction("Open block", self.open_recording)
         self.target.addAction("Venue search", lambda: self.view.load(QUrl("https://watch.livebarn.com/en/venue")))
         self.target.show()
-        self.open_recording()
+        if load:
+            self.open_recording()
 
     def save_download(self, request):
+        if self.queue and self.queue.temp:
+            self.queue.accept(request)
+            return
         if self.download or not request.suggestedFileName().lower().endswith(".mp4"):
             self.statusBar().showMessage("Choose one MP4 download at a time.")
             return

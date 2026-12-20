@@ -56,9 +56,25 @@ def main():
             if browser.recording is choice:
                 window.setProperty("downloadStatus", status or "unavailable")
 
-        download_menu(browser.view, choice, checked, submit=submit)
+        download_menu(browser.view, choice, checked, submit=submit,
+                      active=lambda: browser.recording is choice and not browser.queue.temp)
+
+    def export_recording(camera, target, start, stop, precise):
+        if browser.download:
+            exporter.finished.emit(QUrl(), "Finish the current download first.")
+            return
+        browser.queue.start(slots, camera, target, start, stop, precise)
+
+    def cancel():
+        if exporter.temp:
+            exporter.cancel()
+        elif browser and browser.queue.temp:
+            browser.queue.fail("Export cancelled.")
 
     def preview(url):
+        if browser.queue.temp:
+            browser.queue.player_ready()
+            return
         quiet_media_log()
         browser.hide()
         window.openPreview(url)
@@ -78,11 +94,15 @@ def main():
         nonlocal browser, slots
         if browser is None:
             from livebarn import Browser
+            from downloads import BlockDownloads
             browser = Browser()
+            browser.queue = BlockDownloads(browser, exporter)
+            browser.queue.status.connect(lambda text: window.setProperty("jobStatus", text))
             browser.recordingReady.connect(window.offerDownload)
             browser.downloadStatus.connect(lambda text: window.setProperty("downloadStatus", text))
             browser.playback.ready.connect(preview)
-            browser.playback.message.connect(lambda text: window.setProperty("previewStatus", text))
+            browser.playback.message.connect(
+                lambda text: None if browser.queue.temp else window.setProperty("previewStatus", text))
         if recording:
             choice = recording.toVariant()
             venues.remember(choice)
@@ -124,6 +144,8 @@ def main():
             window.setProperty("blocks", files)
         window.folderReady(bool(files))
 
+    window.exportRecording.connect(export_recording)
+    window.cancelJob.connect(cancel)
     window.checkDownload.connect(check_download)
     window.releaseStream.connect(release)
     window.extendRequested.connect(extend)

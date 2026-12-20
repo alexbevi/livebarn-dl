@@ -20,6 +20,6 @@ Pick a camera. Scrub inside a block or click the lower timeline to jump between 
 
 Sign in manually or copy [config.example.toml](config.example.toml) to `config.toml` and select **Sign in from config**. Keep this plaintext file private. On LiveBarn’s single-stream prompt, Rinkcut stops the other stream once to resume here.
 
-Online recordings support preview and marking. Use **LiveBarn** to see the download options for your plan. Automatic multi-block export currently works with local files only.
+For online recordings, choose **Check downloads**. If LiveBarn enables 30-minute downloads, **Export MP4** requests each selected block in order and trims the result locally. This flow has been tested with simulated downloads. LiveBarn’s enabled download flow still needs verification.
 
 To build a local desktop bundle, install `pyinstaller==6.22.3` in the same environment and run `python package.py`. The app in `dist` uses installed FFmpeg tools and reads optional credentials from `~/.config/rinkcut/config.toml`.

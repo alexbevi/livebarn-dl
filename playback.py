@@ -134,7 +134,9 @@ DOWNLOAD_MENU = """
 """
 
 
-def download_menu(view, choice, callback, *, submit=False, attempt=0):
+def download_menu(view, choice, callback, *, submit=False, active=None, attempt=0):
+    if active is not None and not active():
+        return
     target = video_url(choice)
     if view.url() != target:
         callback("other")
@@ -148,7 +150,7 @@ def download_menu(view, choice, callback, *, submit=False, attempt=0):
             callback("other")
         elif status == "waiting" and attempt < 10:
             QTimer.singleShot(200, view, lambda: download_menu(
-                view, choice, callback, submit=submit, attempt=attempt + 1))
+                view, choice, callback, submit=submit, active=active, attempt=attempt + 1))
         else:
             callback(status)
 

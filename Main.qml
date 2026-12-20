@@ -40,6 +40,10 @@ ApplicationWindow {
     readonly property bool partialBlock: !!online && !!incomplete[camera + block]
     signal releaseStream()
     signal checkDownload(bool submit)
+    signal exportRecording(string camera, url target, int start, int stop, bool precise)
+    signal cancelJob()
+    property string jobStatus: ""
+    readonly property bool collecting: busy && !!online
     property string downloadStatus: ""
     function checkAccess(submit = false) {
         downloadStatus = "checking"
@@ -54,6 +58,8 @@ ApplicationWindow {
     }
     function startPreview(choice, slots) {
         preview = false
+        saved = ""
+        result.text = ""
         incomplete = ({})
         player.stop()
         loadedCamera = ""
@@ -136,7 +142,7 @@ ApplicationWindow {
     function openBlock(index, seek = 0, continueRange = false) {
         preview = false
         if (online && block === index && loadedCamera === camera && player.seekable
-                && player.error === MediaPlayer.NoError && !partialBlock) {
+                && downloadStatus !== "reload" && player.error === MediaPlayer.NoError && !partialBlock) {
             player.position = seek
             preview = continueRange
             player.play()
@@ -186,8 +192,8 @@ ApplicationWindow {
         preview = true
         player.play()
     }
-    Shortcut { enabled: !picker.opened && !clip.opened && player.seekable; sequence: "I"; onActivated: root.markStart() }
-    Shortcut { enabled: !picker.opened && !clip.opened && player.seekable; sequence: "O"; onActivated: root.markEnd() }
+    Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened && player.seekable; sequence: "I"; onActivated: root.markStart() }
+    Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened && player.seekable; sequence: "O"; onActivated: root.markEnd() }
     function clock(ms) {
         const s = Math.floor(ms / 1000)
         return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
@@ -197,10 +203,10 @@ ApplicationWindow {
         preview = false
         player.position = Math.max(0, Math.min(player.duration, player.position + ms))
     }
-    Shortcut { enabled: !picker.opened && !clip.opened; sequence: "Shift+Left"; onActivated: root.skip(-1000) }
-    Shortcut { enabled: !picker.opened && !clip.opened; sequence: "Shift+Right"; onActivated: root.skip(1000) }
+    Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened; sequence: "Shift+Left"; onActivated: root.skip(-1000) }
+    Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened; sequence: "Shift+Right"; onActivated: root.skip(1000) }
     function toggle() { preview = false; player.playing ? player.pause() : player.play() }
-    Shortcut { enabled: !picker.opened && !clip.opened; sequence: "Space"; onActivated: root.toggle() }
+    Shortcut { enabled: !root.collecting && !picker.opened && !clip.opened; sequence: "Space"; onActivated: root.toggle() }
     FileDialog {
         id: openFile
         onAccepted: root.openLocal(selectedFile)
@@ -217,22 +223,28 @@ ApplicationWindow {
         defaultSuffix: "mp4"
         nameFilters: ["MP4 (*.mp4)"]
         options: FileDialog.DontConfirmOverwrite
-        onAccepted: {
-            root.progress = 0
-            root.busy = true
-            root.saved = ""
-            result.text = ""
-            if (root.grouped)
-                root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.stopMs, precise.checked)
-            else
-                root.exporter.save(player.source, selectedFile, root.startMs, root.stopMs, precise.checked)
-        }
+        onAccepted: root.saveSelection(selectedFile)
+    }
+    function saveSelection(selectedFile) {
+        root.progress = 0
+        root.busy = true
+        root.saved = ""
+        result.text = ""
+        if (root.online) {
+            player.pause()
+            root.preview = false
+            root.exportRecording(root.camera, selectedFile, root.startMs, root.stopMs, precise.checked)
+        } else if (root.grouped)
+            root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.stopMs, precise.checked)
+        else
+            root.exporter.save(player.source, selectedFile, root.startMs, root.stopMs, precise.checked)
     }
     Connections {
         target: root.exporter
         function onProgress(value) { root.progress = value }
         function onFinished(file, message) {
             root.busy = false
+            root.jobStatus = ""
             root.saved = file
             result.text = message || "Saved"
         }
@@ -266,6 +278,19 @@ ApplicationWindow {
                 root.preview = false
                 pause()
             }
+        }
+    }
+    Popup {
+        anchors.centerIn: parent
+        visible: root.collecting
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        background: Rectangle { color: "#1b2530"; radius: 8 }
+        padding: 18
+        ColumnLayout {
+            Label { text: root.jobStatus; Layout.minimumWidth: 370 }
+            ProgressBar { Layout.fillWidth: true; indeterminate: !root.progress; value: root.progress }
+            Button { text: "Cancel export"; onClicked: root.cancelJob() }
         }
     }
     ColumnLayout {
@@ -421,6 +446,7 @@ ApplicationWindow {
                     "": "Check whether LiveBarn offers full blocks for this recording.",
                     checking: "Checking LiveBarn…",
                     premium: "LiveBarn requires Premium for 30-minute downloads.",
+                    reload: "Select the preview block again to refresh download access.",
                     camera: "LiveBarn changed camera. Reload this block to check again.",
                     requested: "Waiting for LiveBarn. Open its window if confirmation is required.",
                     exists: "File already exists. Choose another name.",
@@ -442,7 +468,7 @@ ApplicationWindow {
             }
         }
         RowLayout {
-            visible: !root.online
+            visible: !root.online || root.downloadStatus === "available" || !!result.text || !!root.saved.toString()
             CheckBox { id: precise; text: "Precise cuts"; enabled: !root.busy }
             Label { text: precise.checked ? "Re-encode" : "Fast copy · cuts may shift"; color: "#aab7c7" }
             Item { Layout.fillWidth: true }
@@ -456,12 +482,12 @@ ApplicationWindow {
             Button {
                 visible: root.busy
                 text: "Cancel " + Math.floor(root.progress * 100) + "%"
-                onClicked: root.exporter.cancel()
+                onClicked: root.cancelJob()
             }
             Button {
                 visible: !root.busy
                 text: "Export MP4"
-                enabled: !root.busy && player.duration > 0 && !root.gap
+                enabled: !root.busy && player.duration > 0 && !root.gap && (!root.online || root.downloadStatus === "available")
                 highlighted: true
                 onClicked: saveFile.open()
             }

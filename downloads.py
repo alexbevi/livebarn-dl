@@ -1,0 +1,132 @@
+"""Collect authorized half-hour files before running one local export."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
+
+from playback import download_menu, video_url
+from recordings import BLOCK_MS
+
+
+class BlockDownloads(QObject):
+    status = Signal(str)
+
+    def __init__(self, browser, exporter):
+        super().__init__(browser)
+        self.browser = browser
+        self.exporter = exporter
+        self.temp = None
+        self.request = None
+        self.waiting = False
+        self.timeout = QTimer(self, singleShot=True)
+        self.timeout.timeout.connect(lambda: self.fail("No download received. Check LiveBarn and retry."))
+        exporter.finished.connect(self.cleanup)
+
+    def start(self, slots, camera, target, start, stop, precise):
+        path = Path(target.toLocalFile())
+        if not target.isLocalFile() or path.exists():
+            self.exporter.finished.emit(QUrl(), "Choose a new local MP4 filename.")
+            return
+        if camera not in ("Auto", "Panoramic") or not 0 <= start < stop <= len(slots) * BLOCK_MS:
+            self.exporter.finished.emit(QUrl(), "Invalid recording selection.")
+            return
+        first = start // BLOCK_MS
+        selected = slots[first:(stop - 1) // BLOCK_MS + 1]
+        self.preview = self.browser.recording
+        self.queue = [dict(self.preview, **slot, camera=camera) for slot in selected]
+        self.cut = (target, start % BLOCK_MS, stop - start, precise)
+        self.paths = []
+        try:
+            self.temp = TemporaryDirectory(dir=path.parent)
+        except OSError:
+            self.exporter.finished.emit(QUrl(), "Cannot write to that folder.")
+            return
+        self.next_block()
+
+    def next_block(self):
+        if not self.temp:
+            return
+        index = len(self.paths)
+        if index == len(self.queue):
+            self.timeout.stop()
+            self.status.emit("Checking recordings and exporting MP4…")
+            self.exporter.run(self.paths, *self.cut, full_blocks=True)
+            return
+        choice = self.queue[index]
+        self.label = f"{choice['time']} {choice['camera']} · Block {index + 1} of {len(self.queue)}"
+        self.status.emit(self.label)
+        self.timeout.start(60000)
+        self.browser.set_recording(choice)
+
+    def player_ready(self):
+        if not self.temp or self.waiting or self.request or len(self.paths) == len(self.queue):
+            return
+        choice = self.queue[len(self.paths)]
+        if self.browser.recording is not choice:
+            self.fail("Recording changed. Retry the selection.")
+            return
+        self.waiting = True
+
+        def selected(result):
+            if not self.temp or self.request or self.browser.recording is not choice:
+                return
+            if result == "premium":
+                self.fail("LiveBarn requires Premium for full blocks.")
+            elif result != "requested":
+                self.fail("Full block unavailable for this camera.")
+
+        download_menu(self.browser.view, choice, selected, submit=True,
+                      active=lambda: self.waiting and self.browser.recording is choice)
+
+    def accept(self, request):
+        if not self.waiting or self.request or request.page() != self.browser.view.page():
+            return
+        choice = self.queue[len(self.paths)]
+        if (self.browser.recording is not choice or self.browser.view.url() != video_url(choice)
+                or not request.suggestedFileName().lower().endswith(".mp4")):
+            self.fail("Unexpected download. Check LiveBarn and retry.")
+            return
+        self.waiting = False
+        self.request = request
+        request.setDownloadDirectory(self.temp.name)
+        request.setDownloadFileName(f"{len(self.paths)}.mp4")
+        request.receivedBytesChanged.connect(self.progress)
+        request.isFinishedChanged.connect(self.received)
+        request.accept()
+
+    def progress(self):
+        self.timeout.start(60000)
+        total = self.request.totalBytes()
+        received = self.request.receivedBytes()
+        count = f"{received * 100 // total}%" if total > 0 else f"{received / 1e6:.1f} MB"
+        self.status.emit(f"{self.label} · {count}")
+
+    def received(self):
+        request = self.request
+        self.request = None
+        if request.state() != QWebEngineDownloadRequest.DownloadCompleted:
+            self.fail("Download interrupted.")
+            return
+        self.paths.append(Path(request.downloadDirectory()) / request.downloadFileName())
+        QTimer.singleShot(0, self, self.next_block)
+
+    def fail(self, message):
+        self.exporter.finished.emit(QUrl(), f"{self.label} · {message}")
+
+    def cleanup(self):
+        if not self.temp:
+            return
+        self.timeout.stop()
+        self.browser.playback.stop()
+        self.waiting = False
+        if self.request:
+            self.request.isFinishedChanged.disconnect(self.received)
+            self.request.receivedBytesChanged.disconnect(self.progress)
+            self.request.cancel()
+            self.request = None
+        if self.browser.recording != self.preview:
+            self.browser.set_recording(self.preview, load=False)
+            self.browser.downloadStatus.emit("reload")
+        self.temp.cleanup()
+        self.temp = None
