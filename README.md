@@ -1,6 +1,10 @@
 # Rinkcut
 
-Install Python 3.12, uv and FFmpeg (including ffprobe). From the project folder run
+Rinkcut previews LiveBarn recordings and joins the selected footage into one MP4.
+
+## Run on macOS
+
+Install Python 3.12, uv, and FFmpeg with ffprobe. From this folder, run
 
 ```sh
 uv venv --python 3.12
@@ -8,22 +12,34 @@ uv pip install -r requirements.txt
 .venv/bin/python app.py
 ```
 
-Minimal Ubuntu 24.04 installs may also need `libxkbfile1 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0` for Qt. Building with Ubuntu’s Python also needs `libpython3.12` and `binutils`.
+Sign in through LiveBarn. Rinkcut checks the saved session on startup. You can also choose **Sign in from config** and select a private `config.toml` based on [config.example.toml](config.example.toml). Use `remember_session = false` for a private session on future launches. To end the saved session, log out in LiveBarn.
 
-On Windows use `.venv\Scripts\python.exe`. For a four-block demo run `.venv/bin/python demo.py`, then `.venv/bin/python app.py .demo`.
+## Cut a clip
 
-For a playback check, run `.venv/bin/python demo_sync.py` and open `.demo/sync/sync.mp4` or `sync.m3u8`. The upper-left square flashes with each beep.
+Use **Find venue** to choose a rink, date, half-hour and camera. Click a block to switch recordings or use **+30 min** to extend the timeline.
 
-Pick a camera. Scrub inside a block or click the lower timeline to jump between blocks. Space pauses playback. Left/Right skips ten seconds in preview or review. In the editor, hold Shift for one-second steps and use I/O to mark the start and end in either order. Drag either mark on the lower timeline to adjust the cut and release to preview it. Shift+O plays the last five seconds of the selection. Exports use stream copy for speed, so cuts may land on nearby keyframes.
+- **I** and **O** set the start and end. Drag either mark to adjust it.
+- **Space** plays or pauses. **Left/Right** skips ten seconds. Hold **Shift** for one-second steps.
+- **Play selection** previews the marks. **Shift+O** starts five seconds before the end, or at the start if the clip is shorter.
 
-**Find venue** opens a recording by rink, camera and venue-local half-hour. Use **+30 min** to extend the timeline. The last five venues appear first on an empty search. Short recordings use playback time for cut marks. Exports join the available footage in block order and skip unavailable time.
+On a partial recording, marks use the playback clock. An export joins the available footage in order and skips the missing time. Rinkcut copies the video and audio streams, so cuts may land on nearby keyframes.
 
-Rinkcut checks your saved session with LiveBarn on startup. If it has expired, sign in to unlock the editor. For **Sign in from config**, copy [config.example.toml](config.example.toml) to `config.toml` and fill in your credentials. If the default file is missing, choose your existing file when prompted. Rinkcut remembers its path. Keep this plaintext file private. For a shared computer, use **LiveBarn → Log out** and set `remember_session = false` under `[livebarn]` to use a private session on future launches.
+Choose **Export MP4** to save. **Show details** lists the chunks, block checks and final write. The transfer rate estimates throughput from bytes written to the temporary MP4. Overall progress weights the download by selected duration and reserves the last 10% for writing and checking the output. Retry keeps verified blocks. Cancel removes temporary files.
 
-On LiveBarn’s single-stream prompt, Rinkcut stops the other stream once to resume here.
+## Build and test
 
-Mark both ends and choose **Export MP4**. For each block, Rinkcut fetches only the playlist chunks touching your selection, then trims and joins them locally. This supports completed, unencrypted MPEG-TS playlists. Overall progress weights blocks by selected duration and reserves the final 10% for writing and verifying the MP4. During download, the rate is estimated from bytes written to the temporary MP4. **Show details** lists each block, chunk count, and verification step. **Retry block** keeps completed blocks for the current export. Cancelling removes the temporary files. Chunk export has been verified with local HLS recordings.
+```sh
+.venv/bin/python -m unittest
+uv pip install pyinstaller==6.22.3
+.venv/bin/python package.py
+```
 
-To build a local desktop bundle, install `pyinstaller==6.22.3` in the same environment and run `python package.py`. The app in `dist` uses installed FFmpeg tools and reads optional credentials from `~/.config/rinkcut/config.toml`.
+The bundle in `dist` uses the installed FFmpeg tools. The default config path for the bundle is `~/.config/rinkcut/config.toml`.
 
-To test extraction without the editor, run `.venv/bin/python -m playlist_download clip.mp4 --start 989 --end 1049 --precise`. Paste an authorized LiveBarn media playlist URL at the hidden prompt. The times are seconds within one half-hour block.
+To check one authorized, completed LiveBarn media playlist without opening the editor, run
+
+```sh
+.venv/bin/python -m playlist_download clip.mp4 --start 989 --end 1049 --precise
+```
+
+Paste the playlist URL at the hidden prompt. Start and end are offsets in seconds within the half-hour.
