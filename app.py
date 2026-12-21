@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QLibraryInfo, Qt, QUrl
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
@@ -40,6 +41,7 @@ def main():
     from livebarn import Browser
     from downloads import BlockDownloads
     app.setApplicationName("livebarn-dl")
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("assets") / "logo.png")))
     browser = Browser()
     engine = QQmlApplicationEngine()
     window = None
