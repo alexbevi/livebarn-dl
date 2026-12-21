@@ -28,6 +28,20 @@ A half-hour can contain several recording pieces. The timeline uses LiveBarn's r
 
 Choose **Export MP4** to save. **Show details** lists the chunks, block checks and final write. The transfer rate estimates throughput from bytes written to the temporary MP4. Overall progress weights the download by selected duration and reserves the last 10% for writing and checking the output. Retry keeps verified blocks. Cancel removes temporary files.
 
+## Screenshots
+
+### Find a venue
+
+![Venue search for Barrie with Peggy Hill Centre, Rink 2, and the Auto camera selected](assets/venue-selection.png)
+
+### Set the start and end
+
+![Recording preview with the start and end marked on the timeline](assets/clip-selection.png)
+
+### Export the MP4
+
+![Export in progress with overall progress, download speed, and the activity log visible](assets/export-progress.png)
+
 ## Build and test
 
 ```sh
