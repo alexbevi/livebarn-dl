@@ -63,7 +63,11 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $check = Start-Process -FilePath "./dist/livebarn-dl/livebarn-dl.exe" -ArgumentList "--check-build" -Wait -PassThru
+          $env:LIVEBARN_BUILD_CHECK_LOG = Join-Path $env:RUNNER_TEMP "build-check.log"
+          $check = Start-Process -FilePath "./dist/livebarn-dl/livebarn-dl.exe" -ArgumentList "--check-build" -PassThru
+          $finished = $check.WaitForExit(120000)
+          if (Test-Path $env:LIVEBARN_BUILD_CHECK_LOG) { Get-Content $env:LIVEBARN_BUILD_CHECK_LOG }
+          if (-not $finished) { $check.Kill($true); throw "Packaged app check timed out." }
           if ($check.ExitCode -ne 0) { exit $check.ExitCode }
           python -m zipfile -c $env:ARCHIVE dist/livebarn-dl
       - name: Check Linux bundle and archive

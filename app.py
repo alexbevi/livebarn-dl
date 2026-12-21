@@ -3,17 +3,9 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QLibraryInfo, Qt, QUrl
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication
-from PySide6.QtQml import QQmlApplicationEngine
-
-from export import Export
-from recordings import recordings, venue_blocks
-from venues import Venues
-
-
 def quiet_media_log():
+    from PySide6.QtCore import QLibraryInfo
+
     # Qt's FFmpeg backend writes complete playlist and segment URLs to native
     # stderr, outside Qt message handlers. Keep errors in the player UI.
     for kind in (QLibraryInfo.LibrariesPath, QLibraryInfo.BinariesPath):
@@ -36,6 +28,15 @@ def quiet_media_log():
 
 
 def main():
+    from PySide6.QtCore import Qt, QUrl
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtQml import QQmlApplicationEngine
+
+    from export import Export
+    from recordings import recordings, venue_blocks
+    from venues import Venues
+
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)
     app.setApplicationName("livebarn-dl")
@@ -168,4 +169,16 @@ def main():
 
 
 if __name__ == "__main__":
+    check_log = os.environ.get("LIVEBARN_BUILD_CHECK_LOG")
+    if sys.argv[1:] == ["--check-build"] and check_log:
+        from contextlib import redirect_stderr, redirect_stdout
+        import traceback
+
+        with open(check_log, "w", encoding="utf-8", buffering=1) as log:
+            with redirect_stdout(log), redirect_stderr(log):
+                try:
+                    sys.exit(main())
+                except Exception:
+                    traceback.print_exc()
+                    sys.exit(1)
     sys.exit(main())
