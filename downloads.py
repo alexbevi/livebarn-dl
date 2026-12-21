@@ -42,7 +42,7 @@ class BlockDownloads(QObject):
     def active(self):
         return self.temp is not None
 
-    def start(self, slots, camera, target, start, stop, precise):
+    def start(self, slots, camera, target, start, stop, precise, *, partial_duration=0):
         path = Path(target.toLocalFile())
         if not target.isLocalFile() or path.exists():
             self.exporter.finished.emit(QUrl(), "Choose a new local MP4 filename.")
@@ -61,6 +61,10 @@ class BlockDownloads(QObject):
         self.start_ms = start % BLOCK_MS
         self.stop_ms = self.start_ms + stop - start
         self.target = target
+        if partial_duration and (len(selected) != 1 or self.stop_ms > partial_duration):
+            self.exporter.finished.emit(QUrl(), "Choose a range within the partial recording.")
+            return
+        self.expected_duration = partial_duration or BLOCK_MS
         self.precise = precise
         self.durations = []
         self.paths = []
@@ -103,7 +107,8 @@ class BlockDownloads(QObject):
         self.timeout.stop()
         base = self.index * BLOCK_MS
         self.pending = Path(self.temp.name) / f"{self.index}.mp4"
-        self.download.start(url, max(0, self.start_ms - base), min(BLOCK_MS, self.stop_ms - base), self.pending)
+        self.download.start(url, max(0, self.start_ms - base), min(BLOCK_MS, self.stop_ms - base),
+                            self.pending, expected=self.expected_duration)
 
     def download_progress(self, value):
         self.exporter.progress.emit(value)

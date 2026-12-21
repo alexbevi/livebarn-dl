@@ -51,7 +51,7 @@ class PlaylistDownload(QObject):
         self.timeout = QTimer(self, interval=60000, singleShot=True)
         self.timeout.timeout.connect(lambda: self.fail("Playlist or chunk transfer timed out.", True))
 
-    def start(self, url, start, stop, target):
+    def start(self, url, start, stop, target, *, expected=BLOCK_MS):
         if self.active:
             return
         if not trusted(url.toString()) or not 0 <= start < stop <= BLOCK_MS:
@@ -62,6 +62,7 @@ class PlaylistDownload(QObject):
             return
         self.active = True
         self.start_ms, self.stop_ms, self.target = start, stop, target
+        self.expected = expected
         self.timeout.start()
         self.status.emit("Loading playlist…")
         request = QNetworkRequest(url)
@@ -83,7 +84,8 @@ class PlaylistDownload(QObject):
             return
         try:
             data, self.offset, self.duration = clip_playlist(
-                bytes(reply.readAll()), reply.url().toString(QUrl.FullyEncoded), self.start_ms, self.stop_ms)
+                bytes(reply.readAll()), reply.url().toString(QUrl.FullyEncoded),
+                self.start_ms, self.stop_ms, expected=self.expected)
         except ValueError as error:
             self.fail(str(error), True)
             return

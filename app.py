@@ -53,11 +53,11 @@ def main():
             browser.target.clear()
             browser.view.load(QUrl("https://watch.livebarn.com/en/venue"))
 
-    def export_recording(camera, target, start, stop):
+    def export_recording(camera, target, start, stop, partial_duration):
         if browser.download:
             exporter.finished.emit(QUrl(), "Finish the current download first.")
             return
-        browser.queue.start(slots, camera, target, start, stop, False)
+        browser.queue.start(slots, camera, target, start, stop, False, partial_duration=partial_duration)
 
     def cancel():
         if exporter.temp:

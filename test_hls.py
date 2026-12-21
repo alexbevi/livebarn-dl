@@ -37,3 +37,16 @@ class TransferErrorTest(TestCase):
         self.assertEqual(transfer_error(b"Failed to open segment 2 of playlist 0", False),
                          "FFmpeg could not download every selected chunk.")
         self.assertEqual(transfer_error(b"Non-monotonic DTS; changing to 13009", False), "")
+
+
+class PartialPlaylistTest(TestCase):
+    def test_short_playlists_need_a_matching_preview_duration(self):
+        data = (b"#EXTM3U\n#EXT-X-TARGETDURATION:10\n"
+                b"#EXTINF:10,\n1.ts\n#EXTINF:10,\n2.ts\n#EXT-X-ENDLIST\n")
+        url = "https://vod.livebarn.com/index.m3u8"
+        with self.assertRaisesRegex(ValueError, "half-hour"):
+            clip_playlist(data, url, 11000, 19000)
+        chunks, offset, span = clip_playlist(data, url, 11000, 19000, expected=20000)
+        self.assertEqual((chunks.count(b"#EXTINF"), offset, span), (1, 1000, 10000))
+        with self.assertRaisesRegex(ValueError, "changed since preview"):
+            clip_playlist(data, url, 11000, 19000, expected=24000)

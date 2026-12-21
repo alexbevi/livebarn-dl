@@ -16,7 +16,7 @@ For a playback check, run `.venv/bin/python demo_sync.py` and open `.demo/sync/s
 
 Pick a camera. Scrub inside a block or click the lower timeline to jump between blocks. Space pauses playback. Left/Right skips ten seconds in preview or review. In the editor, hold Shift for one-second steps and use I/O to mark the start and end in either order. Drag either mark on the lower timeline to adjust the cut and release to preview it. Shift+O plays the last five seconds of the selection. Exports use stream copy for speed, so cuts may land on nearby keyframes.
 
-**Find venue** opens a recording by rink, camera and venue-local half-hour. Use **+30 min** to extend the timeline. The last five venues appear first on an empty search. Short streams are flagged because their position within the half-hour is uncertain.
+**Find venue** opens a recording by rink, camera and venue-local half-hour. Use **+30 min** to extend the timeline. The last five venues appear first on an empty search. Short recordings use playback time for cut marks. Export each short recording separately because its position within the half-hour is unknown.
 
 Rinkcut checks your saved session with LiveBarn on startup. If it has expired, sign in to unlock the editor. For **Sign in from config**, copy [config.example.toml](config.example.toml) to `config.toml` and fill in your credentials. If the default file is missing, choose your existing file when prompted. Rinkcut remembers its path. Keep this plaintext file private. For a shared computer, use **LiveBarn → Log out** and set `remember_session = false` under `[livebarn]` to use a private session on future launches.
 

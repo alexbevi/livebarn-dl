@@ -39,7 +39,7 @@ ApplicationWindow {
     property var incomplete: ({})
     readonly property bool partialBlock: !!online && !!incomplete[camera + block]
     signal releaseStream()
-    signal exportRecording(string camera, url target, int start, int stop)
+    signal exportRecording(string camera, url target, int start, int stop, int partialDuration)
     signal cancelJob()
     signal retryBlock()
     property bool canRetry: false
@@ -115,15 +115,20 @@ ApplicationWindow {
     readonly property int totalMs: grouped ? blocks.length * blockMs : player.duration
     readonly property int first: Math.floor(startMs / blockMs)
     readonly property int last: endMs < 0 ? -1 : Math.ceil(endMs / blockMs) - 1
+    function partialDuration(index) {
+        return online ? (incomplete[camera + index] ?? 0) : 0
+    }
     function issue(index) {
         if (!blocks[index]) return ""
         if (online && blocks[index].instant == null) return "Clock change"
-        if (incomplete[camera + index]) return "Incomplete " + camera
         return !online && !blocks[index][camera] ? camera + " missing" : ""
     }
     readonly property string gap: {
         if (first >= 0 && last < blocks.length) {
             for (let i = first; i <= last; i++) {
+                const available = partialDuration(i)
+                if (available && (first !== last || endMs > i * blockMs + available))
+                    return "A partial recording can only be exported on its own, within its available playback time."
                 const problem = issue(i)
                 if (problem)
                     return problem + " · " + blocks[i].date + " " + blocks[i].time + "–" + stamp((i + 1) * blockMs).slice(0, 5)
@@ -136,6 +141,9 @@ ApplicationWindow {
         if (!grouped) return clock(ms)
         const start = blocks[0].time.split(":")
         return clock((ms + start[0]*3600000 + start[1]*60000) % 86400000)
+    }
+    function selectionStamp(ms, index) {
+        return partialDuration(index) ? "+" + clock(ms - index * blockMs) : stamp(ms)
     }
     function openLocal(file) {
         result.text = ""
@@ -153,8 +161,8 @@ ApplicationWindow {
         if (online && blocks[index].instant == null) return
         preview = false
         if (online && block === index && loadedCamera === camera && player.seekable
-                && !previewReloadRequired && player.error === MediaPlayer.NoError && !partialBlock) {
-            player.position = seek
+                && !previewReloadRequired && player.error === MediaPlayer.NoError) {
+            player.position = Math.min(seek, player.duration)
             preview = continueRange
             player.play()
             return
@@ -189,7 +197,7 @@ ApplicationWindow {
     readonly property bool marked: startMs >= 0 && endMs > startMs && endMs <= totalMs
     readonly property bool canPreview: marked && !gap && !busy
     property bool preview: false
-    readonly property bool canMark: !partialBlock && player.seekable && player.duration > 0
+    readonly property bool canMark: player.seekable && player.duration > 0 && !busy
     function markStart() {
         if (canMark && positionMs < (endMs < 0 ? totalMs : endMs)) startMs = positionMs
     }
@@ -263,7 +271,8 @@ ApplicationWindow {
     function suggestedFile() {
         const name = online ? [online.venue, online.surface] : ["Rinkcut"]
         if (grouped) name.push(blocks[first].date)
-        name.push(stamp(startMs))
+        if (partialDuration(first)) name.push(blocks[first].time)
+        name.push(selectionStamp(startMs, first))
         if (grouped) name.push(camera)
         return exporter.suggest(name.join(" - "))
     }
@@ -286,7 +295,7 @@ ApplicationWindow {
         if (root.online) {
             player.pause()
             root.preview = false
-            root.exportRecording(root.camera, selectedFile, root.startMs, root.endMs)
+            root.exportRecording(root.camera, selectedFile, root.startMs, root.endMs, root.partialDuration(root.first))
         } else if (root.grouped)
             root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.endMs, false)
         else
@@ -350,13 +359,16 @@ ApplicationWindow {
                 root.pendingSeek = -1
                 if (root.online) {
                     const isPartial = Math.abs(player.duration - root.blockMs) > 1000
-                    root.incomplete = Object.assign({}, root.incomplete, {[root.camera + root.block]: isPartial})
-                    if (isPartial) {
+                    root.incomplete = Object.assign({}, root.incomplete, {
+                        [root.camera + root.block]: isPartial ? player.duration : 0
+                    })
+                    if (root.preview && root.gap) {
                         root.preview = false
+                        player.pause()
                         return
                     }
                 }
-                player.position = seek
+                player.position = Math.min(seek, player.duration)
             }
             if (player.mediaStatus === MediaPlayer.EndOfMedia && root.grouped && root.preview && root.block < root.last)
                 root.openBlock(root.block + 1, 0, true)
@@ -400,7 +412,7 @@ ApplicationWindow {
             }
             Label {
                 visible: root.marked
-                text: root.stamp(root.startMs) + " – " + root.stamp(root.endMs)
+                text: root.selectionStamp(root.startMs, root.first) + " – " + root.selectionStamp(root.endMs, root.last)
                 color: "#aab7c7"
                 font.pixelSize: 13
             }
@@ -647,7 +659,7 @@ ApplicationWindow {
                     required property int index
                     width: 108
                     height: 36
-                    text: modelData.time + (root.issue(index) ? " · gap"
+                    text: modelData.time + (root.partialDuration(index) ? " · partial" : root.issue(index) ? " · gap"
                         : index === root.first ? " · in" : index === root.last ? " · out"
                         : root.marked && index > root.first && index < root.last ? " · full" : "")
                     enabled: !root.online || modelData.instant != null
@@ -811,7 +823,7 @@ ApplicationWindow {
         }
         Label {
             visible: !!root.gap || root.partialBlock
-            text: root.partialBlock ? "Partial recording · " + root.clock(player.duration) + " available. Venue timing is unverified." : root.gap
+            text: root.gap || ("Partial recording · " + root.clock(player.duration) + " available. Marks use playback time.")
             color: "#ffb780"
         }
         Label {
@@ -825,9 +837,9 @@ ApplicationWindow {
             objectName: "selectionActions"
             spacing: 8
             RinkButton { enabled: root.canMark; glyph: "start"; text: "Set start"; shortcutHint: "Set start (I)"; onClicked: root.markStart() }
-            Label { text: root.startMs < 0 ? "--:--:--" : root.stamp(root.startMs) }
+            Label { text: root.startMs < 0 ? "--:--:--" : root.selectionStamp(root.startMs, root.first) }
             RinkButton { enabled: root.canMark; glyph: "end"; text: "Set end"; shortcutHint: "Set end (O)"; onClicked: root.markEnd() }
-            Label { text: root.endMs < 0 ? "--:--:--" : root.stamp(root.endMs) }
+            Label { text: root.endMs < 0 ? "--:--:--" : root.selectionStamp(root.endMs, root.last) }
             Item { Layout.fillWidth: true }
             Label { visible: root.marked; text: root.clock(root.endMs - root.startMs); color: "#72ebc4" }
             RinkButton {

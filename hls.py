@@ -13,7 +13,7 @@ def trusted(url):
             and not parsed.username and not any(c in url for c in "\r\n"))
 
 
-def clip_playlist(data, url, start, stop):
+def clip_playlist(data, url, start, stop, *, expected=BLOCK_MS):
     try:
         playlist = m3u8.loads(data.decode("utf-8-sig"), uri=url)
     except Exception as exc:
@@ -40,7 +40,10 @@ def clip_playlist(data, url, start, stop):
             lines.append("#EXT-X-DISCONTINUITY")
         lines.extend([f"#EXTINF:{segment.duration},", segment.absolute_uri])
         last = end
-    if first is None or abs(elapsed * 1000 - BLOCK_MS) > 1000:
-        raise ValueError("Video is not a full half-hour block.")
+    if abs(elapsed * 1000 - expected) > 1000:
+        raise ValueError("Video is not a full half-hour block." if expected == BLOCK_MS
+                         else "Playlist duration changed since preview.")
+    if first is None or stop > round(elapsed * 1000) + 1000:
+        raise ValueError("Selection exceeds the available recording.")
     lines.append("#EXT-X-ENDLIST")
     return ("\n".join(lines) + "\n").encode(), start - first, last - first
