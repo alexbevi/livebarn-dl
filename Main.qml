@@ -308,9 +308,9 @@ ApplicationWindow {
             root.preview = false
             root.exportRecording(root.camera, selectedFile, root.startMs, root.endMs, root.partialDuration(root.first))
         } else if (root.grouped)
-            root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.endMs, false)
+            root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.endMs)
         else
-            root.exporter.save(player.source, selectedFile, root.startMs, root.endMs, false)
+            root.exporter.save(player.source, selectedFile, root.startMs, root.endMs)
     }
     function reviewSaved() {
         preview = false

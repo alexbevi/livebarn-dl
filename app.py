@@ -46,7 +46,7 @@ def main():
     slots = []
 
     def release():
-        if browser and browser.recording:
+        if browser.recording:
             browser.playback.stop()
             browser.recording = None
             browser.target.hide()
@@ -57,12 +57,12 @@ def main():
         if browser.download:
             exporter.finished.emit(QUrl(), "Finish the current download first.")
             return
-        browser.queue.start(slots, camera, target, start, stop, False, partial_duration=partial_duration)
+        browser.queue.start(slots, camera, target, start, stop, partial_duration=partial_duration)
 
     def cancel():
         if exporter.temp:
             exporter.cancel()
-        elif browser and browser.queue.active:
+        elif browser.queue.active:
             browser.queue.cancel()
 
     def preview(url):

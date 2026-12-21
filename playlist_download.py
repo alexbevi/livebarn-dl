@@ -184,7 +184,7 @@ class PlaylistDownload(QObject):
 
 
 def main():
-    """Exercise the same extraction and final trim as the editor, without WebEngine."""
+    """Export one playlist interval from the command line."""
     import argparse
     import getpass
     import sys
@@ -222,7 +222,8 @@ def main():
     with TemporaryDirectory(dir=target.parent) as directory:
         partial = Path(directory) / "chunks.mp4"
         worker.ready.connect(lambda clip: exporter.run(
-            [partial], QUrl.fromLocalFile(str(target)), clip.offset, clip.length, args.precise, durations=[clip.span]))
+            [partial], QUrl.fromLocalFile(str(target)), clip.offset, clip.length,
+            precise=args.precise, durations=[clip.span]))
         worker.failed.connect(lambda message, _: finish(1, message))
         exporter.finished.connect(lambda file, message: finish(0, f"Saved {target}") if file.toString()
                                   else finish(1, message))

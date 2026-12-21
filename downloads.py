@@ -1,4 +1,4 @@
-"""Collect selected chunks from authorized recordings before running one local export."""
+"""Download the selected blocks, then hand them to the MP4 writer."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,9 +10,10 @@ from recordings import BLOCK_MS
 
 def selection_progress(start, stop, index, progress):
     """Weight each block by the part of the selection it contributes."""
-    completed = max(0, index * BLOCK_MS - start)
-    current = min(stop, (index + 1) * BLOCK_MS) - max(start, index * BLOCK_MS)
-    return min(1, (completed + max(0, current) * max(0, progress)) / (stop - start))
+    block_start = index * BLOCK_MS
+    completed = max(0, block_start - start)
+    selected = max(0, min(stop, block_start + BLOCK_MS) - max(start, block_start))
+    return min(1, (completed + selected * max(0, progress)) / (stop - start))
 
 
 class BlockDownloads(QObject):
@@ -42,7 +43,7 @@ class BlockDownloads(QObject):
     def active(self):
         return self.temp is not None
 
-    def start(self, slots, camera, target, start, stop, precise, *, partial_duration=0):
+    def start(self, slots, camera, target, start, stop, *, partial_duration=0):
         path = Path(target.toLocalFile())
         if not target.isLocalFile() or path.exists():
             self.exporter.finished.emit(QUrl(), "Choose a new local MP4 filename.")
@@ -63,7 +64,6 @@ class BlockDownloads(QObject):
         self.target = target
         self.expected_first_duration = partial_duration or None
         self.clip_length = 0
-        self.precise = precise
         self.durations = []
         self.paths = []
         self.index = 0
@@ -83,7 +83,7 @@ class BlockDownloads(QObject):
         if index == len(self.queue):
             self.timeout.stop()
             self.exporter.run(self.paths, self.target, self.offset, self.clip_length,
-                              self.precise, durations=self.durations)
+                              durations=self.durations)
             return
         # A retry must ignore callbacks from the previous page for this same interval.
         choice = self.queue[index] = self.queue[index].copy()
