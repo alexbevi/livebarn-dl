@@ -1,5 +1,7 @@
 # livebarn-dl
 
+<img src="assets/logo.png" alt="livebarn-dl filmstrip logo" width="96" height="96">
+
 livebarn-dl previews LiveBarn recordings and joins the selected footage into one MP4.
 
 ## Run on macOS
