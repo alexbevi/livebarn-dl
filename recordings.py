@@ -25,6 +25,30 @@ def venue_blocks(choice, count=4):
     return slots
 
 
+def pieces_in_slot(choice, rows):
+    """Return the same-camera media touching this half-hour, in time order."""
+    instant = venue_instant(choice["date"], choice["time"], choice["zone"])
+    feed = {"Auto": 5, "Panoramic": 4}[choice["camera"]]
+    pieces = {}
+    if instant is None:
+        return []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("feedModeId") != feed:
+            continue
+        try:
+            date = datetime.fromisoformat(row["beginDate"].split("[", 1)[0])
+            duration = int(row["duration"])
+            url = row["url"]
+            if date.tzinfo is None or not isinstance(url, str):
+                continue
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+        start = round(date.timestamp() * 1000) - instant * 1000
+        if start < BLOCK_MS and duration > 0 and start + duration > 0:
+            pieces[start] = dict(start=start, duration=duration, url=url)
+    return [pieces[key] for key in sorted(pieces)]
+
+
 def recordings(folder: Path):
     """One folder per rink and surface. Retain empty slots between source files."""
     slots = {}

@@ -36,10 +36,15 @@ ApplicationWindow {
     signal blockRequested(int index, string camera)
     property string previewStatus: ""
     property string loadedCamera: ""
-    property var incomplete: ({})
-    readonly property bool partialBlock: !!online && !!incomplete[camera + block]
+    property var pieceRanges: ({})
+    property var currentPieces: []
+    property int pieceIndex: -1
+    property bool resumeAfterSeek: true
+    readonly property bool pieceTimeline: currentPieces.length > 0
+    readonly property int pieceOffset: pieceIndex < 0 ? 0 : currentPieces[pieceIndex].start
+    readonly property int blockPosition: Math.max(0, Math.min(blockMs, pieceOffset + player.position))
     signal releaseStream()
-    signal exportRecording(string camera, url target, int start, int stop, int partialDuration)
+    signal exportRecording(string camera, url target, int start, int stop)
     signal cancelJob()
     signal retryBlock()
     property bool canRetry: false
@@ -61,13 +66,17 @@ ApplicationWindow {
         online = null
         loadedCamera = ""
         previewStatus = ""
-        incomplete = ({})
+        pieceRanges = ({})
+        pieceIndex = -1
+        currentPieces = []
     }
     function startPreview(choice, slots) {
         preview = false
         saved = ""
         result.text = ""
-        incomplete = ({})
+        pieceRanges = ({})
+        pieceIndex = -1
+        currentPieces = []
         player.stop()
         loadedCamera = ""
         block = 0
@@ -91,13 +100,37 @@ ApplicationWindow {
             camera: views.includes(camera) ? camera : views[0]
         }))
     }
-    function openPreview(file) {
-        if (!online) return
-        previewStatus = ""
+    function openPreviewPieces(pieces) {
+        if (!online || !pieces.length) return
+        currentPieces = pieces
+        pieceRanges = Object.assign({}, pieceRanges, {
+            [camera + block]: pieces.map(p => ({start: p.start, duration: p.duration}))
+        })
         loadedCamera = camera
-        player.source = file
-        player.play()
+        previewStatus = ""
+        const seek = Math.max(0, pendingSeek)
+        seekPiece(seek, resumeAfterSeek)
     }
+
+    function seekPiece(time, resume) {
+        // A seek in a gap lands on the next recorded frame when there is one.
+        let index = currentPieces.findIndex(p => time < p.start + p.duration)
+        if (index < 0) index = currentPieces.length - 1
+        const piece = currentPieces[index]
+        const position = Math.max(0, Math.min(piece.duration, time - piece.start))
+        resumeAfterSeek = resume
+        if (index === pieceIndex && player.seekable && player.error === MediaPlayer.NoError) {
+            player.position = Math.min(position, player.duration)
+            if (resume) player.play()
+            return
+        }
+        pieceIndex = index
+        pendingSeek = position
+        player.source = piece.url
+        if (resume) player.play()
+        else player.pause()
+    }
+
     property url downloaded
     function offerDownload(file) {
         downloaded = file
@@ -110,13 +143,26 @@ ApplicationWindow {
     property string camera: "Auto"
     readonly property bool grouped: blocks.length > 0
     readonly property int blockMs: 1800000
-    readonly property int offset: grouped ? block * blockMs : 0
-    readonly property int positionMs: offset + player.position
+    readonly property int offset: grouped ? block * blockMs + pieceOffset : 0
+    readonly property int positionMs: pieceTimeline ? block * blockMs + blockPosition : offset + player.position
     readonly property int totalMs: grouped ? blocks.length * blockMs : player.duration
     readonly property int first: Math.floor(startMs / blockMs)
     readonly property int last: endMs < 0 ? -1 : Math.ceil(endMs / blockMs) - 1
-    function partialDuration(index) {
-        return online ? (incomplete[camera + index] ?? 0) : 0
+    readonly property var recordingGaps: {
+        let gaps = []
+        for (let i = 0; i < blocks.length; i++) {
+            const ranges = pieceRanges[camera + i]
+            if (!ranges || ranges.length < 2) continue
+            let previousEnd = ranges[0].start + ranges[0].duration
+            for (let j = 1; j < ranges.length; j++) {
+                const from = Math.max(0, previousEnd)
+                const to = Math.min(blockMs, ranges[j].start)
+                if (to > from)
+                    gaps.push({start: i * blockMs + from, duration: to - from})
+                previousEnd = Math.max(previousEnd, ranges[j].start + ranges[j].duration)
+            }
+        }
+        return gaps
     }
     function issue(index) {
         if (!blocks[index]) return ""
@@ -126,9 +172,6 @@ ApplicationWindow {
     readonly property string gap: {
         if (first >= 0 && last < blocks.length) {
             for (let i = first; i <= last; i++) {
-                const available = partialDuration(i)
-                if (i === first && available && startMs >= i * blockMs + available)
-                    return "Move the start mark within the available playback time."
                 const problem = issue(i)
                 if (problem)
                     return problem + " · " + blocks[i].date + " " + blocks[i].time + "–" + stamp((i + 1) * blockMs).slice(0, 5)
@@ -138,12 +181,22 @@ ApplicationWindow {
     }
     readonly property int selectedDuration: {
         if (!marked) return 0
-        let length = endMs - startMs
-        for (let i = first; i <= last && grouped; i++) {
-            const available = partialDuration(i)
+        if (!grouped) return endMs - startMs
+        let length = 0
+        for (let i = first; i <= last; i++) {
             const base = i * blockMs
-            if (available)
-                length -= Math.max(0, Math.min(endMs, base + blockMs) - Math.max(startMs, base + available))
+            const start = Math.max(0, startMs - base)
+            const stop = Math.min(blockMs, endMs - base)
+            const ranges = pieceRanges[camera + i] ?? [{start: 0, duration: blockMs}]
+            let cursor = start
+            for (const piece of ranges) {
+                const begin = Math.max(cursor, piece.start)
+                const end = Math.min(stop, piece.start + piece.duration)
+                if (end > begin) {
+                    length += end - begin
+                    cursor = end
+                }
+            }
         }
         return length
     }
@@ -152,9 +205,6 @@ ApplicationWindow {
         if (!grouped) return clock(ms)
         const start = blocks[0].time.split(":")
         return clock((ms + start[0]*3600000 + start[1]*60000) % 86400000)
-    }
-    function selectionStamp(ms, index) {
-        return partialDuration(index) ? "+" + clock(ms - index * blockMs) : stamp(ms)
     }
     function openLocal(file) {
         result.text = ""
@@ -173,9 +223,12 @@ ApplicationWindow {
         preview = false
         if (online && block === index && loadedCamera === camera && player.seekable
                 && !previewReloadRequired && player.error === MediaPlayer.NoError) {
-            player.position = Math.min(seek, player.duration)
             preview = continueRange
-            player.play()
+            if (pieceTimeline) seekPiece(seek, true)
+            else {
+                player.position = Math.min(seek, player.duration)
+                player.play()
+            }
             return
         }
         pendingSeek = -1
@@ -183,6 +236,9 @@ ApplicationWindow {
         block = index
         if (online) {
             loadedCamera = ""
+            resumeAfterSeek = true
+            pieceIndex = -1
+            currentPieces = []
             previewReloadRequired = false
             player.source = ""
             pendingSeek = seek
@@ -241,7 +297,10 @@ ApplicationWindow {
     }
     function skip(ms) {
         preview = false
-        player.position = Math.max(0, Math.min(player.duration, player.position + ms))
+        if (pieceTimeline)
+            seekPiece(Math.max(0, Math.min(blockMs, blockPosition + ms)), player.playing)
+        else
+            player.position = Math.max(0, Math.min(player.duration, player.position + ms))
     }
     Shortcut { enabled: root.playbackKeys && player.seekable; sequence: "Left"; onActivated: root.skip(-10000) }
     Shortcut { enabled: root.playbackKeys && player.seekable; sequence: "Right"; onActivated: root.skip(10000) }
@@ -282,8 +341,7 @@ ApplicationWindow {
     function suggestedFile() {
         const name = online ? [online.venue, online.surface] : ["livebarn-dl"]
         if (grouped) name.push(blocks[first].date)
-        if (partialDuration(first)) name.push(blocks[first].time)
-        name.push(selectionStamp(startMs, first))
+        name.push(stamp(startMs))
         if (grouped) name.push(camera)
         return exporter.suggest(name.join(" - "))
     }
@@ -306,7 +364,7 @@ ApplicationWindow {
         if (root.online) {
             player.pause()
             root.preview = false
-            root.exportRecording(root.camera, selectedFile, root.startMs, root.endMs, root.partialDuration(root.first))
+            root.exportRecording(root.camera, selectedFile, root.startMs, root.endMs)
         } else if (root.grouped)
             root.exporter.saveBlocks(root.camera, selectedFile, root.startMs, root.endMs)
         else
@@ -363,36 +421,33 @@ ApplicationWindow {
         source: root.initialFile
         audioOutput: AudioOutput {}
         videoOutput: video
-        autoPlay: true
+        autoPlay: !root.online
         onMediaStatusChanged: {
             if (player.mediaStatus === MediaPlayer.LoadedMedia && root.pendingSeek >= 0) {
                 const seek = root.pendingSeek
                 root.pendingSeek = -1
-                if (root.online) {
-                    const isPartial = Math.abs(player.duration - root.blockMs) > 1000
-                    root.incomplete = Object.assign({}, root.incomplete, {
-                        [root.camera + root.block]: isPartial ? player.duration : 0
-                    })
-                    if (root.preview && root.gap) {
-                        root.preview = false
-                        player.pause()
-                        return
-                    }
-                }
                 player.position = Math.min(seek, player.duration)
             }
-            if (player.mediaStatus === MediaPlayer.EndOfMedia && root.preview) {
-                if (root.grouped && root.block < root.last)
+            if (player.mediaStatus === MediaPlayer.EndOfMedia) {
+                const next = root.currentPieces[root.pieceIndex + 1]
+                if (root.pieceTimeline && next && next.start < root.blockMs
+                        && (!root.preview || root.block * root.blockMs + next.start < root.endMs)) {
+                    root.seekPiece(next.start, true)
+                } else if (root.preview && root.grouped && root.block < root.last)
                     root.openBlock(root.block + 1, 0, true)
-                else
+                else if (root.preview)
                     root.preview = false
             }
         }
         onPositionChanged: {
-            if (root.preview && root.positionMs >= root.endMs) {
+            if (root.pieceTimeline && root.blockPosition >= root.blockMs && root.preview && root.block < root.last) {
+                root.openBlock(root.block + 1, 0, true)
+            } else if (root.preview && root.positionMs >= root.endMs) {
                 root.preview = false
                 pause()
                 if (player.position > root.endMs - root.offset) player.position = root.endMs - root.offset
+            } else if (root.pieceTimeline && root.blockPosition >= root.blockMs && !root.preview) {
+                pause()
             }
         }
     }
@@ -427,7 +482,7 @@ ApplicationWindow {
             }
             Label {
                 visible: root.marked
-                text: root.selectionStamp(root.startMs, root.first) + " – " + root.selectionStamp(root.endMs, root.last)
+                text: root.stamp(root.startMs) + " – " + root.stamp(root.endMs)
                 color: "#aab7c7"
                 font.pixelSize: 13
             }
@@ -669,7 +724,7 @@ ApplicationWindow {
                     required property string modelData
                     text: modelData
                     highlighted: root.camera === modelData
-                    onClicked: { root.camera = modelData; root.openBlock(root.block, player.position) }
+                    onClicked: { root.camera = modelData; root.openBlock(root.block, root.pieceTimeline ? root.blockPosition : player.position) }
                 }
             }
             ListView {
@@ -686,7 +741,7 @@ ApplicationWindow {
                     required property int index
                     width: 108
                     height: 36
-                    text: modelData.time + (root.partialDuration(index) ? " · short" : root.issue(index) ? " · gap"
+                    text: modelData.time + (root.issue(index) ? " · gap"
                         : index === root.first ? " · in" : index === root.last ? " · out"
                         : root.marked && index > root.first && index < root.last ? " · full" : "")
                     enabled: !root.online || modelData.instant != null
@@ -714,13 +769,13 @@ ApplicationWindow {
         }
         RowLayout {
             RinkButton { glyph: player.playing ? "pause" : "play"; text: player.playing ? "Pause" : "Play"; onClicked: root.toggle() }
-            Label { text: root.clock(scrubber.pressed ? scrubber.valueAt(scrubber.position) : player.position) }
+            Label { text: root.clock(scrubber.pressed ? scrubber.valueAt(scrubber.position) : root.pieceTimeline ? root.blockPosition : player.position) }
             Slider {
                 id: scrubber
                 objectName: "previewScrubber"
                 Layout.fillWidth: true
-                to: Math.max(1, player.duration)
-                value: player.position
+                to: root.pieceTimeline ? root.blockMs : Math.max(1, player.duration)
+                value: root.pieceTimeline ? root.blockPosition : player.position
                 live: !root.online
                 background: Rectangle {
                     x: scrubber.leftPadding
@@ -747,16 +802,17 @@ ApplicationWindow {
                 }
                 function seek() {
                     const target = Math.round(valueAt(position))
-                    if (target === player.position) return
+                    if (target === (root.pieceTimeline ? root.blockPosition : player.position)) return
                     root.preview = false
-                    player.position = target
+                    if (root.pieceTimeline) root.seekPiece(target, player.playing)
+                    else player.position = target
                 }
                 // Remote seeks can fetch new chunks. Drag the thumb freely before seeking.
                 onMoved: if (live || !pressed) seek()
                 onPressedChanged: if (!live && !pressed) seek()
             }
-            Label { text: root.clock(player.duration) }
-            Label { visible: root.grouped && !root.partialBlock; text: "Venue   " + root.stamp(root.positionMs); color: "#72ebc4" }
+            Label { text: root.clock(root.pieceTimeline ? root.blockMs : player.duration) }
+            Label { visible: root.grouped; text: "Venue   " + root.stamp(root.positionMs); color: "#72ebc4" }
         }
         Rectangle {
             visible: root.grouped
@@ -784,6 +840,16 @@ ApplicationWindow {
                     width: unavailable ? slotWidth : 2
                     height: parent.height
                     color: unavailable ? "#92623e" : "#12171e"
+                }
+            }
+            Repeater {
+                model: root.recordingGaps
+                Rectangle {
+                    required property var modelData
+                    x: parent.width * modelData.start / Math.max(1, root.totalMs)
+                    width: Math.max(1, parent.width * modelData.duration / Math.max(1, root.totalMs))
+                    height: parent.height
+                    color: "#b67542"
                 }
             }
             Rectangle {
@@ -850,8 +916,8 @@ ApplicationWindow {
             }
         }
         Label {
-            visible: !!root.gap || root.partialBlock
-            text: root.gap || ("Short preview · " + root.clock(player.duration) + " loaded. Marks use playback time. Venue timing is unverified.")
+            visible: !!root.gap
+            text: root.gap
             color: "#ffb780"
         }
         Label {
@@ -865,9 +931,9 @@ ApplicationWindow {
             objectName: "selectionActions"
             spacing: 8
             RinkButton { enabled: root.canMark; glyph: "start"; text: "Set start"; shortcutHint: "Set start (I)"; onClicked: root.markStart() }
-            Label { text: root.startMs < 0 ? "--:--:--" : root.selectionStamp(root.startMs, root.first) }
+            Label { text: root.startMs < 0 ? "--:--:--" : root.stamp(root.startMs) }
             RinkButton { enabled: root.canMark; glyph: "end"; text: "Set end"; shortcutHint: "Set end (O)"; onClicked: root.markEnd() }
-            Label { text: root.endMs < 0 ? "--:--:--" : root.selectionStamp(root.endMs, root.last) }
+            Label { text: root.endMs < 0 ? "--:--:--" : root.stamp(root.endMs) }
             Item { Layout.fillWidth: true }
             Label { visible: root.marked; text: root.clock(root.selectedDuration); color: "#72ebc4" }
             RinkButton {

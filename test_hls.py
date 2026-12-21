@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from hls import clip_playlist
+from hls import clip_playlist, media_variant
 
 
 class PlaylistTest(TestCase):
@@ -57,3 +57,11 @@ class PartialPlaylistTest(TestCase):
         url = "https://vod.livebarn.com/index.m3u8"
         clip = clip_playlist(data, url, 3000, 1800000, expected=None)
         self.assertEqual((clip.offset, clip.span, clip.length, clip.available), (3000, 20000, 17000, 20000))
+
+
+class MasterPlaylistTest(TestCase):
+    def test_uses_a_livebarn_rendition_without_following_other_hosts(self):
+        data = (b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvideo.m3u8\n"
+                b"#EXT-X-STREAM-INF:BANDWIDTH=2000\nhttps://elsewhere.example/video.m3u8\n")
+        self.assertEqual(media_variant(data, "https://vod.livebarn.com/master.m3u8"),
+                         "https://vod.livebarn.com/video.m3u8")

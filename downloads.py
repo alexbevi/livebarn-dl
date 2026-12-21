@@ -8,14 +8,6 @@ from playlist_download import PlaylistDownload
 from recordings import BLOCK_MS
 
 
-def selection_progress(start, stop, index, progress):
-    """Weight each block by the part of the selection it contributes."""
-    block_start = index * BLOCK_MS
-    completed = max(0, block_start - start)
-    selected = max(0, min(stop, block_start + BLOCK_MS) - max(start, block_start))
-    return min(1, (completed + selected * max(0, progress)) / (stop - start))
-
-
 class BlockDownloads(QObject):
     status = Signal(str)
     retryAvailable = Signal(bool)
@@ -43,7 +35,7 @@ class BlockDownloads(QObject):
     def active(self):
         return self.temp is not None
 
-    def start(self, slots, camera, target, start, stop, *, partial_duration=0):
+    def start(self, slots, camera, target, start, stop):
         path = Path(target.toLocalFile())
         if not target.isLocalFile() or path.exists():
             self.exporter.finished.emit(QUrl(), "Choose a new local MP4 filename.")
@@ -62,11 +54,12 @@ class BlockDownloads(QObject):
         self.start_ms = start % BLOCK_MS
         self.stop_ms = self.start_ms + stop - start
         self.target = target
-        self.expected_first_duration = partial_duration or None
         self.clip_length = 0
         self.durations = []
         self.paths = []
         self.index = 0
+        self.completed_pieces = set()
+        self.parts_to_fetch = []
         try:
             self.temp = TemporaryDirectory(dir=path.parent)
         except OSError:
@@ -79,12 +72,19 @@ class BlockDownloads(QObject):
             return
         self.exporter.progress.emit(-1)
         index = self.index
-        self.overallProgress.emit(selection_progress(self.start_ms, self.stop_ms, index, 0))
+        if index == 0:
+            self.report_progress(self.start_ms)
+        # A piece can continue into the next slot, so slot changes must not rewind progress.
         if index == len(self.queue):
             self.timeout.stop()
+            if not self.paths:
+                self.fail("No recording overlaps the selection.")
+                return
+            self.report_progress(self.stop_ms)
             self.exporter.run(self.paths, self.target, self.offset, self.clip_length,
                               durations=self.durations)
             return
+        self.parts_to_fetch = []
         # A retry must ignore callbacks from the previous page for this same interval.
         choice = self.queue[index] = self.queue[index].copy()
         self.label = f"{choice['time']} {choice['camera']} · Block {index + 1} of {len(self.queue)}"
@@ -92,10 +92,12 @@ class BlockDownloads(QObject):
         self.timeout.start(60000)
         self.browser.set_recording(choice)
 
-    def player_ready(self, url):
+    def player_ready(self, pieces):
         if not self.active or self.paused or self.download.active or self.index == len(self.queue):
             return
         choice = self.queue[self.index]
+        if self.parts_to_fetch:
+            return
         if self.browser.recording is not choice:
             self.fail("Recording changed. Retry the selection.")
             return
@@ -104,27 +106,55 @@ class BlockDownloads(QObject):
             return
         self.timeout.stop()
         base = self.index * BLOCK_MS
-        self.pending = Path(self.temp.name) / f"{self.index}.mp4"
-        self.download.start(url, max(0, self.start_ms - base), min(BLOCK_MS, self.stop_ms - base),
-                            self.pending, expected=self.expected_first_duration if not self.index else None)
+        self.parts_to_fetch = []
+        for piece in pieces:
+            begin = base + piece["start"]
+            if begin in self.completed_pieces:
+                continue
+            start = max(0, self.start_ms - begin)
+            stop = min(piece["duration"], self.stop_ms - begin)
+            if start < stop:
+                self.parts_to_fetch.append((QUrl(piece["url"]), start, stop, piece["duration"], begin))
+        if not pieces:
+            self.pause("LiveBarn did not provide recording timestamps.")
+            return
+        self.next_piece()
+
+    def next_piece(self):
+        if not self.active or self.paused:
+            return
+        if not self.parts_to_fetch:
+            self.index += 1
+            QTimer.singleShot(0, self, self.next_block)
+            return
+        url, start, stop, duration, begin = self.parts_to_fetch.pop(0)
+        self.exporter.progress.emit(-1)
+        self.piece_begin = begin
+        self.piece_start = begin + start
+        self.piece_length = stop - start
+        self.pending = Path(self.temp.name) / f"{len(self.paths)}.mp4"
+        self.download.start(url, start, stop, self.pending, expected=duration)
 
     def download_progress(self, value):
         self.exporter.progress.emit(value)
         if value >= 0:
-            self.overallProgress.emit(selection_progress(self.start_ms, self.stop_ms, self.index, value))
+            position = self.piece_start + value * self.piece_length
+            self.report_progress(position)
+
+    def report_progress(self, position):
+        progress = (position - self.start_ms) / (self.stop_ms - self.start_ms)
+        self.overallProgress.emit(min(1, max(0, progress)))
 
     def downloaded(self, clip):
-        if not self.index:
+        if not self.paths:
             self.offset = clip.offset
-        if clip.available < BLOCK_MS - 1000:
-            self.status.emit(f"{self.label} · Partial recording · {clip.length / 1000:g} seconds included")
-        else:
-            self.status.emit(f"{self.label} · Chunk file verified")
+        self.completed_pieces.add(self.piece_begin)
+        self.status.emit(f"{self.label} · {clip.length / 1000:g} seconds verified")
         self.clip_length += clip.length
         self.durations.append(clip.span)
         self.paths.append(self.pending)
-        self.index += 1
-        QTimer.singleShot(0, self, self.next_block)
+        self.report_progress(self.piece_start + clip.length)
+        QTimer.singleShot(0, self, self.next_piece)
 
     def download_failed(self, message, retryable):
         if retryable:

@@ -1,6 +1,9 @@
 """Observe the selected VOD in the signed-in LiveBarn player."""
 import json
 
+from hls import trusted
+from recordings import pieces_in_slot
+
 from PySide6.QtCore import QElapsedTimer, QObject, QTimer, QUrl, Signal
 from PySide6.QtWebEngineCore import QWebEngineScript
 
@@ -8,6 +11,43 @@ from PySide6.QtWebEngineCore import QWebEngineScript
 def video_url(choice):
     path = f"/en/video/{choice['surfaceId']}/{choice['date']}/{choice['time']}"
     return QUrl("https://watch.livebarn.com" + path)
+
+
+OBSERVE_MEDIA = """
+(() => {
+    if (location.origin !== "https://watch.livebarn.com"
+            || !location.pathname.startsWith("/en/video/")) return;
+    const surface = location.pathname.split("/")[3];
+    window.livebarnDlMedia = [];
+    function matches(url) {
+        const target = new URL(url, location.href);
+        return target.protocol === "https:" && target.hostname.endsWith(".livebarn.com")
+            && target.pathname.includes("/surface/streaming/vod/surfaceid/" + surface + "/");
+    }
+    function record(data) {
+        if (Array.isArray(data?.medias))
+            window.livebarnDlMedia = data.medias.map(({beginDate, duration, feedModeId, url}) =>
+                ({beginDate, duration, feedModeId, url}));
+    }
+    const open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url, ...args) {
+        if (matches(url)) this.addEventListener("load", () => {
+            try {
+                if (this.status === 200)
+                    record(this.responseType === "json" ? this.response : JSON.parse(this.responseText));
+            } catch {}
+        });
+        return open.call(this, method, url, ...args);
+    };
+    const fetch = window.fetch;
+    window.fetch = async function(input, ...args) {
+        const response = await fetch.call(this, input, ...args);
+        if (response.ok && matches(response.url))
+            response.clone().json().then(record).catch(() => {});
+        return response;
+    };
+})()
+"""
 
 
 # Resource timing entries stay in the document after switching views. Only
@@ -45,7 +85,7 @@ PLAYER = """
     }
     const latest = playlists.at(-1);
     if (latest.startTime < (window.livebarnDlStart || 0)) return "";
-    return latest.name;
+    return JSON.stringify({url: latest.name, media: window.livebarnDlMedia || []});
 })()
 """
 
@@ -62,6 +102,12 @@ class Playback(QObject):
         self.timer.setInterval(500)
         self.timer.timeout.connect(self.inspect)
         self.request = None
+        self.pieces = []
+        observer = QWebEngineScript()
+        observer.setInjectionPoint(QWebEngineScript.DocumentCreation)
+        observer.setWorldId(QWebEngineScript.MainWorld)
+        observer.setSourceCode(OBSERVE_MEDIA)
+        view.page().scripts().insert(observer)
         view.loadStarted.connect(self.stop)
 
     def stop(self):
@@ -87,7 +133,7 @@ class Playback(QObject):
             return
         mode = {"Auto": "AUTO", "Panoramic": "PANO"}[choice["camera"]]
         script = PLAYER % (json.dumps(target.toString()), json.dumps(mode))
-        self.view.page().runJavaScript(script, QWebEngineScript.ApplicationWorld,
+        self.view.page().runJavaScript(script, QWebEngineScript.MainWorld,
                                        lambda result: self.receive(choice, result))
 
     def receive(self, choice, result):
@@ -98,8 +144,16 @@ class Playback(QObject):
             return
         if result == "busy":
             return
-        url = QUrl(result)
-        if url.scheme() != "https" or not url.host().endswith(".livebarn.com"):
+        try:
+            result = json.loads(result)
+            url = QUrl(result["url"])
+            pieces = pieces_in_slot(choice, result["media"])
+        except (ValueError, TypeError, KeyError):
+            return
+        if not trusted(url.toString()):
+            return
+        self.pieces = [piece for piece in pieces if trusted(piece["url"])]
+        if not self.pieces:
             return
         self.stop()
         self.message.emit("Preview ready")

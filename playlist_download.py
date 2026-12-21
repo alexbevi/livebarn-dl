@@ -6,7 +6,7 @@ from PySide6.QtCore import QElapsedTimer, QObject, QProcess, QTimer, QUrl, Signa
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 
 from export import block_streams, media_tool, probe_block
-from hls import clip_playlist, trusted
+from hls import clip_playlist, media_variant, trusted
 from recordings import BLOCK_MS
 
 
@@ -54,7 +54,7 @@ class PlaylistDownload(QObject):
     def start(self, url, start, stop, target, *, expected=BLOCK_MS):
         if self.active:
             return
-        if not trusted(url.toString()) or not 0 <= start < stop <= BLOCK_MS:
+        if not trusted(url.toString()) or not 0 <= start < stop <= max(BLOCK_MS, expected or 0):
             self.failed.emit("Use an HTTPS LiveBarn playlist and a valid half-hour interval.", False)
             return
         if target.exists():
@@ -65,6 +65,14 @@ class PlaylistDownload(QObject):
         self.expected = expected
         self.timeout.start()
         self.status.emit("Loading playlist…")
+        self.playlist_hops = 0
+        self.fetch_playlist(url)
+
+    def fetch_playlist(self, url):
+        self.playlist_hops += 1
+        if self.playlist_hops > 5 or not trusted(url.toString()):
+            self.fail("Unexpected playlist redirect or rendition.", False)
+            return
         request = QNetworkRequest(url)
         request.setAttribute(QNetworkRequest.RedirectPolicyAttribute, QNetworkRequest.ManualRedirectPolicy)
         reply = self.reply = self.network.get(request)
@@ -76,16 +84,24 @@ class PlaylistDownload(QObject):
             return
         self.reply = None
         status = reply.attribute(QNetworkRequest.HttpStatusCodeAttribute)
+        redirect = reply.attribute(QNetworkRequest.RedirectionTargetAttribute)
+        if redirect and status in (301, 302, 303, 307, 308):
+            self.fetch_playlist(reply.url().resolved(redirect))
+            return
         if status != 200:
             denied = status in (401, 403)
             detail = f" (HTTP {status})" if status else ""
             message = "Playlist access denied" if denied else "Could not load playlist"
             self.fail(f"{message}{detail}.", not denied)
             return
+        data = bytes(reply.readAll())
+        url = reply.url().toString(QUrl.FullyEncoded)
         try:
-            self.clip = clip_playlist(
-                bytes(reply.readAll()), reply.url().toString(QUrl.FullyEncoded),
-                self.start_ms, self.stop_ms, expected=self.expected)
+            variant = media_variant(data, url)
+            if variant:
+                self.fetch_playlist(QUrl(variant))
+                return
+            self.clip = clip_playlist(data, url, self.start_ms, self.stop_ms, expected=self.expected)
         except ValueError as error:
             self.fail(str(error), True)
             return

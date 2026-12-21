@@ -9,7 +9,10 @@ from recordings import BLOCK_MS
 
 
 def trusted(url):
-    parsed = urlsplit(url)
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return False
     return (parsed.scheme == "https" and (parsed.hostname or "").endswith(".livebarn.com")
             and not parsed.username and not any(c in url for c in "\r\n"))
 
@@ -23,11 +26,27 @@ class PlaylistClip:
     available: int
 
 
-def clip_playlist(data, url, start, stop, *, expected=BLOCK_MS):
+def parse_playlist(data, url):
     try:
-        playlist = m3u8.loads(data.decode("utf-8-sig"), uri=url)
-    except Exception as exc:
+        return m3u8.loads(data.decode("utf-8-sig"), uri=url)
+    except (ValueError, TypeError, AttributeError) as exc:
         raise ValueError("Cannot read the media playlist.") from exc
+
+
+def media_variant(data, url):
+    if b"#EXT-X-STREAM-INF:" not in data:
+        return None
+    playlist = parse_playlist(data, url)
+    if not playlist.is_variant:
+        return None
+    variants = [entry for entry in playlist.playlists if trusted(entry.absolute_uri)]
+    if not variants:
+        raise ValueError("No LiveBarn media rendition in the playlist.")
+    return max(variants, key=lambda entry: entry.stream_info.bandwidth or 0).absolute_uri
+
+
+def clip_playlist(data, url, start, stop, *, expected=BLOCK_MS):
+    playlist = parse_playlist(data, url)
     if not playlist.is_endlist or not playlist.segments or playlist.is_variant:
         raise ValueError("A completed media playlist is required.")
     elapsed = 0.0
