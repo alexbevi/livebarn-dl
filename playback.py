@@ -21,8 +21,8 @@ PLAYER = """
     if (conflict) {
         const buttons = [...conflict.querySelectorAll("button")].filter(b =>
             b.innerText.trim() === "Stop" && !b.disabled && b.offsetWidth);
-        if (buttons.length === 1 && !window.rinkcutResumed) {
-            window.rinkcutResumed = true;
+        if (buttons.length === 1 && !window.livebarnDlResumed) {
+            window.livebarnDlResumed = true;
             buttons[0].click();
             return "resuming";
         }
@@ -36,15 +36,15 @@ PLAYER = """
         entry.responseStatus === 200 && new URL(entry.name).pathname.endsWith(".m3u8"));
     if (!playlists.length) return "";
     if (!requested.disabled) {
-        if (window.rinkcutCamera !== camera) {
-            window.rinkcutCamera = camera;
-            window.rinkcutStart = performance.now();
+        if (window.livebarnDlCamera !== camera) {
+            window.livebarnDlCamera = camera;
+            window.livebarnDlStart = performance.now();
             requested.click();
         }
         return "";
     }
     const latest = playlists.at(-1);
-    if (latest.startTime < (window.rinkcutStart || 0)) return "";
+    if (latest.startTime < (window.livebarnDlStart || 0)) return "";
     return latest.name;
 })()
 """

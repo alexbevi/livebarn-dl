@@ -39,7 +39,7 @@ def main():
     app = QApplication(sys.argv)
     from livebarn import Browser
     from downloads import BlockDownloads
-    app.setApplicationName("Rinkcut")
+    app.setApplicationName("livebarn-dl")
     browser = Browser()
     engine = QQmlApplicationEngine()
     window = None

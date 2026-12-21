@@ -21,7 +21,7 @@ ApplicationWindow {
     height: 720
     minimumWidth: 760
     minimumHeight: 560
-    title: "Rinkcut"
+    title: "livebarn-dl"
     color: "#101720"
     palette.windowText: "#eff4fc"
     palette.text: "#eff4fc"
@@ -280,7 +280,7 @@ ApplicationWindow {
         onAccepted: root.saveSelection(selectedFile)
     }
     function suggestedFile() {
-        const name = online ? [online.venue, online.surface] : ["Rinkcut"]
+        const name = online ? [online.venue, online.surface] : ["livebarn-dl"]
         if (grouped) name.push(blocks[first].date)
         if (partialDuration(first)) name.push(blocks[first].time)
         name.push(selectionStamp(startMs, first))
@@ -571,7 +571,7 @@ ApplicationWindow {
         anchors.margins: 20
         spacing: 14
         RowLayout {
-            Label { text: "◩  Rinkcut"; font.bold: true; font.pixelSize: 20; color: "#72ebc4" }
+            Label { text: "◩  livebarn-dl"; font.bold: true; font.pixelSize: 20; color: "#72ebc4" }
             Item { Layout.fillWidth: true }
             RinkButton {
                 visible: !!root.downloaded.toString()

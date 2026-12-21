@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
 from playback import Playback, video_url
 
-CONFIG = (Path.home() / ".config" / "rinkcut" / "config.toml" if getattr(sys, "frozen", False)
+CONFIG = (Path.home() / ".config" / "livebarn-dl" / "config.toml" if getattr(sys, "frozen", False)
           else Path(__file__).with_name("config.toml"))
 FAVORITES = "https://watch.livebarn.com/en/favorite"
 SIGN_IN = "https://watch.livebarn.com/en/signin"
@@ -28,7 +28,14 @@ def login_page(url):
 
 
 def config_path():
-    return Path(QSettings("Rinkcut", "Rinkcut").value("loginConfig", str(CONFIG), type=str))
+    saved = QSettings("Rinkcut", "Rinkcut").value("loginConfig", "", type=str)
+    if saved:
+        return Path(saved)
+    if getattr(sys, "frozen", False) and not CONFIG.exists():
+        legacy = CONFIG.parent.with_name("rinkcut") / "config.toml"
+        if legacy.is_file():
+            return legacy
+    return CONFIG
 
 
 def account_config():
@@ -41,6 +48,10 @@ def account_config():
 
 def session_profile():
     path = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation)) / "LiveBarn"
+    # Open the existing WebEngine profile without copying session cookies.
+    legacy = path.parent.with_name("Rinkcut") / "LiveBarn"
+    if not path.exists() and legacy.is_dir():
+        path = legacy
     try:
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
     except OSError:
@@ -58,7 +69,7 @@ class Browser(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Rinkcut · LiveBarn")
+        self.setWindowTitle("livebarn-dl · LiveBarn")
         self.resize(1140, 820)
         remember = account_config().get("remember_session", True) is True
         profile = session_profile() if remember else None

@@ -1,6 +1,6 @@
-# Rinkcut
+# livebarn-dl
 
-Rinkcut previews LiveBarn recordings and joins the selected footage into one MP4.
+livebarn-dl previews LiveBarn recordings and joins the selected footage into one MP4.
 
 ## Run on macOS
 
@@ -12,7 +12,7 @@ uv pip install -r requirements.txt
 .venv/bin/python app.py
 ```
 
-Sign in through LiveBarn. Rinkcut checks the saved session on startup. You can also choose **Sign in from config** and select a private `config.toml` based on [config.example.toml](config.example.toml). Use `remember_session = false` for a private session on future launches. To end the saved session, log out in LiveBarn.
+Sign in through LiveBarn. livebarn-dl checks the saved session on startup. You can also choose **Sign in from config** and select a private `config.toml` based on [config.example.toml](config.example.toml). Use `remember_session = false` for a private session on future launches. To end the saved session, log out in LiveBarn.
 
 ## Cut a clip
 
@@ -22,7 +22,7 @@ Use **Find venue** to choose a rink, date, half-hour and camera. Click a block t
 - **Space** plays or pauses. **Left/Right** skips ten seconds. Hold **Shift** for one-second steps.
 - **Play selection** previews the marks. **Shift+O** starts five seconds before the end, or at the start if the clip is shorter.
 
-On a partial recording, marks use the playback clock. An export joins the available footage in order and skips the missing time. Rinkcut copies the video and audio streams, so cuts may land on nearby keyframes.
+On a partial recording, marks use the playback clock. An export joins the available footage in order and skips the missing time. livebarn-dl copies the video and audio streams, so cuts may land on nearby keyframes.
 
 Choose **Export MP4** to save. **Show details** lists the chunks, block checks and final write. The transfer rate estimates throughput from bytes written to the temporary MP4. Overall progress weights the download by selected duration and reserves the last 10% for writing and checking the output. Retry keeps verified blocks. Cancel removes temporary files.
 
@@ -34,7 +34,7 @@ uv pip install pyinstaller==6.22.3
 .venv/bin/python package.py
 ```
 
-The bundle in `dist` uses the installed FFmpeg tools. The default config path for the bundle is `~/.config/rinkcut/config.toml`.
+`dist/livebarn-dl.app` uses the installed FFmpeg tools. The default config path for the bundle is `~/.config/livebarn-dl/config.toml`.
 
 To check one authorized, completed LiveBarn media playlist without opening the editor, run
 
