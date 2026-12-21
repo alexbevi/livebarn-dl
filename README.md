@@ -6,7 +6,7 @@ livebarn-dl previews LiveBarn recordings and joins the selected footage into one
 
 ## Download a build
 
-[Releases](https://github.com/alexbevi/livebarn-dl/releases) provide macOS builds for Apple Silicon and Intel, plus Windows x64 and Linux x64 builds. Extract the archive and keep the bundle together. Install FFmpeg with ffprobe and make both commands available on your PATH. The Linux build targets Ubuntu 24.04. The macOS bundle uses ad hoc signing and is not notarized.
+[Releases](https://github.com/alexbevi/livebarn-dl/releases) provide macOS builds for Apple Silicon and Intel, plus Windows x64 and Linux x64 builds. Extract the archive and keep the bundle together. Install FFmpeg with ffprobe and make both commands available on your PATH. The Linux build targets Ubuntu 24.04 and needs its graphics and Qt runtime libraries. On a minimal install, see the Linux dependency step in the [build workflow](.github/workflows/build.yml). The macOS bundle uses ad hoc signing and is not notarized.
 
 GitHub Actions builds and checks each package on its own OS. Pushing a tag such as `v0.1.0` publishes the four archives once all checks pass.
 
