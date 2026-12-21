@@ -571,7 +571,19 @@ ApplicationWindow {
         anchors.margins: 20
         spacing: 14
         RowLayout {
-            Label { text: "◩  livebarn-dl"; font.bold: true; font.pixelSize: 20; color: "#72ebc4" }
+            RowLayout {
+                spacing: 8
+                Image {
+                    objectName: "headerLogo"
+                    source: "assets/logo.png"
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 36
+                    sourceSize.width: 72
+                    sourceSize.height: 72
+                    fillMode: Image.PreserveAspectFit
+                }
+                Label { text: "livebarn-dl"; font.bold: true; font.pixelSize: 20; color: "#72ebc4" }
+            }
             Item { Layout.fillWidth: true }
             RinkButton {
                 visible: !!root.downloaded.toString()
