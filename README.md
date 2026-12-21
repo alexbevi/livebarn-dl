@@ -24,7 +24,7 @@ Use **Find venue** to choose a rink, date, half-hour and camera. Click a block t
 - **Space** plays or pauses. **Left/Right** skips ten seconds. Hold **Shift** for one-second steps.
 - **Play selection** previews the marks. **Shift+O** starts five seconds before the end, or at the start if the clip is shorter.
 
-On a partial recording, marks use the playback clock. An export joins the available footage in order and skips the missing time. livebarn-dl copies the video and audio streams, so cuts may land on nearby keyframes.
+If a playlist is shorter than its half-hour slot, marks use the playback clock. The app cannot infer where a gap falls from the playlist duration. Exports join the footage from the selected playlists in block order. livebarn-dl copies the video and audio streams, so cuts may land on nearby keyframes.
 
 Choose **Export MP4** to save. **Show details** lists the chunks, block checks and final write. The transfer rate estimates throughput from bytes written to the temporary MP4. Overall progress weights the download by selected duration and reserves the last 10% for writing and checking the output. Retry keeps verified blocks. Cancel removes temporary files.
 

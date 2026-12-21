@@ -686,7 +686,7 @@ ApplicationWindow {
                     required property int index
                     width: 108
                     height: 36
-                    text: modelData.time + (root.partialDuration(index) ? " · partial" : root.issue(index) ? " · gap"
+                    text: modelData.time + (root.partialDuration(index) ? " · short" : root.issue(index) ? " · gap"
                         : index === root.first ? " · in" : index === root.last ? " · out"
                         : root.marked && index > root.first && index < root.last ? " · full" : "")
                     enabled: !root.online || modelData.instant != null
@@ -779,13 +779,11 @@ ApplicationWindow {
                 Rectangle {
                     required property int index
                     readonly property real slotWidth: parent.width / Math.max(1, root.blocks.length)
-                    readonly property int available: root.partialDuration(index)
                     readonly property bool unavailable: !!root.issue(index)
-                    readonly property real fraction: available > 0 ? Math.min(1, available / root.blockMs) : 0
-                    x: (index + fraction) * slotWidth
-                    width: unavailable || available ? slotWidth * (1 - fraction) : 2
+                    x: index * slotWidth
+                    width: unavailable ? slotWidth : 2
                     height: parent.height
-                    color: unavailable || available ? "#92623e" : "#12171e"
+                    color: unavailable ? "#92623e" : "#12171e"
                 }
             }
             Rectangle {
@@ -853,7 +851,7 @@ ApplicationWindow {
         }
         Label {
             visible: !!root.gap || root.partialBlock
-            text: root.gap || ("Partial recording · " + root.clock(player.duration) + " available. Marks use playback time and export skips unavailable time.")
+            text: root.gap || ("Short preview · " + root.clock(player.duration) + " loaded. Marks use playback time. Venue timing is unverified.")
             color: "#ffb780"
         }
         Label {
