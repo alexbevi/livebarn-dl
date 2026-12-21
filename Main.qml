@@ -127,14 +127,25 @@ ApplicationWindow {
         if (first >= 0 && last < blocks.length) {
             for (let i = first; i <= last; i++) {
                 const available = partialDuration(i)
-                if (available && (first !== last || endMs > i * blockMs + available))
-                    return "A partial recording can only be exported on its own, within its available playback time."
+                if (i === first && available && startMs >= i * blockMs + available)
+                    return "Move the start mark within the available playback time."
                 const problem = issue(i)
                 if (problem)
                     return problem + " · " + blocks[i].date + " " + blocks[i].time + "–" + stamp((i + 1) * blockMs).slice(0, 5)
             }
         }
         return ""
+    }
+    readonly property int selectedDuration: {
+        if (!marked) return 0
+        let length = endMs - startMs
+        for (let i = first; i <= last && grouped; i++) {
+            const available = partialDuration(i)
+            const base = i * blockMs
+            if (available)
+                length -= Math.max(0, Math.min(endMs, base + blockMs) - Math.max(startMs, base + available))
+        }
+        return length
     }
     property int pendingSeek: -1
     function stamp(ms) {
@@ -370,8 +381,12 @@ ApplicationWindow {
                 }
                 player.position = Math.min(seek, player.duration)
             }
-            if (player.mediaStatus === MediaPlayer.EndOfMedia && root.grouped && root.preview && root.block < root.last)
-                root.openBlock(root.block + 1, 0, true)
+            if (player.mediaStatus === MediaPlayer.EndOfMedia && root.preview) {
+                if (root.grouped && root.block < root.last)
+                    root.openBlock(root.block + 1, 0, true)
+                else
+                    root.preview = false
+            }
         }
         onPositionChanged: {
             if (root.preview && root.positionMs >= root.endMs) {
@@ -405,7 +420,7 @@ ApplicationWindow {
                 }
                 Label {
                     visible: root.marked
-                    text: root.clock(root.endMs - root.startMs)
+                    text: root.clock(root.selectedDuration)
                     font.pixelSize: 13
                     color: "#aab7c7"
                 }
@@ -751,11 +766,14 @@ ApplicationWindow {
                 model: root.blocks.length
                 Rectangle {
                     required property int index
-                    x: index * parent.width / Math.max(1, root.blocks.length)
+                    readonly property real slotWidth: parent.width / Math.max(1, root.blocks.length)
+                    readonly property int available: root.partialDuration(index)
                     readonly property bool unavailable: !!root.issue(index)
-                    width: unavailable ? parent.width / root.blocks.length : 2
+                    readonly property real fraction: available > 0 ? Math.min(1, available / root.blockMs) : 0
+                    x: (index + fraction) * slotWidth
+                    width: unavailable || available ? slotWidth * (1 - fraction) : 2
                     height: parent.height
-                    color: unavailable ? "#b67542" : "#12171e"
+                    color: unavailable || available ? "#92623e" : "#12171e"
                 }
             }
             Rectangle {
@@ -823,7 +841,7 @@ ApplicationWindow {
         }
         Label {
             visible: !!root.gap || root.partialBlock
-            text: root.gap || ("Partial recording · " + root.clock(player.duration) + " available. Marks use playback time.")
+            text: root.gap || ("Partial recording · " + root.clock(player.duration) + " available. Marks use playback time and export skips unavailable time.")
             color: "#ffb780"
         }
         Label {
@@ -841,7 +859,7 @@ ApplicationWindow {
             RinkButton { enabled: root.canMark; glyph: "end"; text: "Set end"; shortcutHint: "Set end (O)"; onClicked: root.markEnd() }
             Label { text: root.endMs < 0 ? "--:--:--" : root.selectionStamp(root.endMs, root.last) }
             Item { Layout.fillWidth: true }
-            Label { visible: root.marked; text: root.clock(root.endMs - root.startMs); color: "#72ebc4" }
+            Label { visible: root.marked; text: root.clock(root.selectedDuration); color: "#72ebc4" }
             RinkButton {
                 readonly property bool hasExport: root.saved.toString() !== ""
                 glyph: "play"

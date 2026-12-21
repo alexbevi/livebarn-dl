@@ -61,10 +61,8 @@ class BlockDownloads(QObject):
         self.start_ms = start % BLOCK_MS
         self.stop_ms = self.start_ms + stop - start
         self.target = target
-        if partial_duration and (len(selected) != 1 or self.stop_ms > partial_duration):
-            self.exporter.finished.emit(QUrl(), "Choose a range within the partial recording.")
-            return
-        self.expected_duration = partial_duration or BLOCK_MS
+        self.expected_first_duration = partial_duration or None
+        self.clip_length = 0
         self.precise = precise
         self.durations = []
         self.paths = []
@@ -84,7 +82,7 @@ class BlockDownloads(QObject):
         self.overallProgress.emit(selection_progress(self.start_ms, self.stop_ms, index, 0))
         if index == len(self.queue):
             self.timeout.stop()
-            self.exporter.run(self.paths, self.target, self.offset, self.stop_ms - self.start_ms,
+            self.exporter.run(self.paths, self.target, self.offset, self.clip_length,
                               self.precise, durations=self.durations)
             return
         # A retry must ignore callbacks from the previous page for this same interval.
@@ -108,18 +106,22 @@ class BlockDownloads(QObject):
         base = self.index * BLOCK_MS
         self.pending = Path(self.temp.name) / f"{self.index}.mp4"
         self.download.start(url, max(0, self.start_ms - base), min(BLOCK_MS, self.stop_ms - base),
-                            self.pending, expected=self.expected_duration)
+                            self.pending, expected=self.expected_first_duration if not self.index else None)
 
     def download_progress(self, value):
         self.exporter.progress.emit(value)
         if value >= 0:
             self.overallProgress.emit(selection_progress(self.start_ms, self.stop_ms, self.index, value))
 
-    def downloaded(self, offset, duration):
+    def downloaded(self, clip):
         if not self.index:
-            self.offset = offset
-        self.status.emit(f"{self.label} · Chunk file verified")
-        self.durations.append(duration)
+            self.offset = clip.offset
+        if clip.available < BLOCK_MS - 1000:
+            self.status.emit(f"{self.label} · Partial recording · {clip.length / 1000:g} seconds included")
+        else:
+            self.status.emit(f"{self.label} · Chunk file verified")
+        self.clip_length += clip.length
+        self.durations.append(clip.span)
         self.paths.append(self.pending)
         self.index += 1
         QTimer.singleShot(0, self, self.next_block)

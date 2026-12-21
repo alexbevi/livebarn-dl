@@ -10,10 +10,10 @@ class PlaylistTest(TestCase):
             b"#EXTINF:600,\n3.ts\n#EXT-X-ENDLIST\n")
 
     def test_only_overlapping_chunks(self):
-        data, offset, duration = clip_playlist(self.data, self.url, 605000, 1200000)
-        self.assertEqual((offset, duration), (5000, 600000))
-        self.assertEqual(data.count(b"#EXTINF"), 1)
-        self.assertIn(b"https://vod.livebarn.com/auto/2.ts?sig=example", data)
+        clip = clip_playlist(self.data, self.url, 605000, 1200000)
+        self.assertEqual((clip.offset, clip.span), (5000, 600000))
+        self.assertEqual(clip.data.count(b"#EXTINF"), 1)
+        self.assertIn(b"https://vod.livebarn.com/auto/2.ts?sig=example", clip.data)
 
     def test_refuse_incomplete_and_untrusted_sources(self):
         for data in (self.data.split(b"#EXT-X-ENDLIST")[0],
@@ -46,7 +46,14 @@ class PartialPlaylistTest(TestCase):
         url = "https://vod.livebarn.com/index.m3u8"
         with self.assertRaisesRegex(ValueError, "half-hour"):
             clip_playlist(data, url, 11000, 19000)
-        chunks, offset, span = clip_playlist(data, url, 11000, 19000, expected=20000)
-        self.assertEqual((chunks.count(b"#EXTINF"), offset, span), (1, 1000, 10000))
+        clip = clip_playlist(data, url, 11000, 19000, expected=20000)
+        self.assertEqual((clip.data.count(b"#EXTINF"), clip.offset, clip.span), (1, 1000, 10000))
         with self.assertRaisesRegex(ValueError, "changed since preview"):
             clip_playlist(data, url, 11000, 19000, expected=24000)
+
+
+    def test_export_can_clip_a_short_recording_to_available_time(self):
+        data = b"#EXTM3U\n#EXT-X-TARGETDURATION:20\n#EXTINF:20,\n1.ts\n#EXT-X-ENDLIST\n"
+        url = "https://vod.livebarn.com/index.m3u8"
+        clip = clip_playlist(data, url, 3000, 1800000, expected=None)
+        self.assertEqual((clip.offset, clip.span, clip.length, clip.available), (3000, 20000, 17000, 20000))

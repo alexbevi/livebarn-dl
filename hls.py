@@ -1,4 +1,5 @@
 """Limit a completed LiveBarn media playlist to chunks touching the cut."""
+from dataclasses import dataclass
 from math import isfinite
 from urllib.parse import urlsplit
 
@@ -11,6 +12,15 @@ def trusted(url):
     parsed = urlsplit(url)
     return (parsed.scheme == "https" and (parsed.hostname or "").endswith(".livebarn.com")
             and not parsed.username and not any(c in url for c in "\r\n"))
+
+
+@dataclass(frozen=True)
+class PlaylistClip:
+    data: bytes
+    offset: int
+    span: int
+    length: int
+    available: int
 
 
 def clip_playlist(data, url, start, stop, *, expected=BLOCK_MS):
@@ -40,10 +50,12 @@ def clip_playlist(data, url, start, stop, *, expected=BLOCK_MS):
             lines.append("#EXT-X-DISCONTINUITY")
         lines.extend([f"#EXTINF:{segment.duration},", segment.absolute_uri])
         last = end
-    if abs(elapsed * 1000 - expected) > 1000:
+    available = round(elapsed * 1000)
+    if expected is not None and abs(available - expected) > 1000:
         raise ValueError("Video is not a full half-hour block." if expected == BLOCK_MS
                          else "Playlist duration changed since preview.")
-    if first is None or stop > round(elapsed * 1000) + 1000:
-        raise ValueError("Selection exceeds the available recording.")
+    length = min(stop, available) - start
+    if first is None or length <= 0:
+        raise ValueError("Selection starts after the available recording.")
     lines.append("#EXT-X-ENDLIST")
-    return ("\n".join(lines) + "\n").encode(), start - first, last - first
+    return PlaylistClip(("\n".join(lines) + "\n").encode(), start - first, last - first, length, available)

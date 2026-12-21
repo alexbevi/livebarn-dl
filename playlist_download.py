@@ -29,7 +29,7 @@ class PlaylistDownload(QObject):
     status = Signal(str)
     progress = Signal(float)
     rate = Signal(float)
-    ready = Signal(int, int)
+    ready = Signal(object)
     failed = Signal(str, bool)
 
     def __init__(self, parent=None):
@@ -83,13 +83,13 @@ class PlaylistDownload(QObject):
             self.fail(f"{message}{detail}.", not denied)
             return
         try:
-            data, self.offset, self.duration = clip_playlist(
+            self.clip = clip_playlist(
                 bytes(reply.readAll()), reply.url().toString(QUrl.FullyEncoded),
                 self.start_ms, self.stop_ms, expected=self.expected)
         except ValueError as error:
             self.fail(str(error), True)
             return
-        count = data.count(b"#EXTINF:")
+        count = self.clip.data.count(b"#EXTINF:")
         self.status.emit(f"Downloading {count} {'chunk' if count == 1 else 'chunks'}…")
         self.bytes_written = self.last_bytes = 0
         self.rate_clock.start()
@@ -99,7 +99,7 @@ class PlaylistDownload(QObject):
             "-copyts", "-start_at_zero", "-v", "warning", "-nostdin", "-n", "-progress", "pipe:1",
             "-protocol_whitelist", "pipe,https,tls,tcp", "-f", "hls", "-i", "pipe:0",
             "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", str(self.target)])
-        self.transfer.write(data)
+        self.transfer.write(self.clip.data)
         self.transfer.closeWriteChannel()
 
     def read_progress(self):
@@ -111,7 +111,7 @@ class PlaylistDownload(QObject):
                 self.bytes_written = int(value)
             elif key == b"out_time_us":
                 self.timeout.start()
-                self.progress.emit(min(1, int(value) / (1000 * self.duration)))
+                self.progress.emit(min(1, int(value) / (1000 * self.clip.span)))
 
     def sample_rate(self):
         # FFmpeg reports muxed bytes, so this approximates network throughput.
@@ -145,13 +145,13 @@ class PlaylistDownload(QObject):
         try:
             if code or status != QProcess.NormalExit:
                 raise ValueError("Cannot read the downloaded recording.")
-            block_streams(bytes(self.probe.readAllStandardOutput()), self.duration)
+            block_streams(bytes(self.probe.readAllStandardOutput()), self.clip.span)
         except ValueError as error:
             self.fail(str(error), True)
             return
         self.timeout.stop()
         self.active = False
-        self.ready.emit(self.offset, self.duration)
+        self.ready.emit(self.clip)
 
     def process_error(self, error):
         if self.active and error == QProcess.FailedToStart:
@@ -221,8 +221,8 @@ def main():
 
     with TemporaryDirectory(dir=target.parent) as directory:
         partial = Path(directory) / "chunks.mp4"
-        worker.ready.connect(lambda offset, duration: exporter.run(
-            [partial], QUrl.fromLocalFile(str(target)), offset, stop - start, args.precise, durations=[duration]))
+        worker.ready.connect(lambda clip: exporter.run(
+            [partial], QUrl.fromLocalFile(str(target)), clip.offset, clip.length, args.precise, durations=[clip.span]))
         worker.failed.connect(lambda message, _: finish(1, message))
         exporter.finished.connect(lambda file, message: finish(0, f"Saved {target}") if file.toString()
                                   else finish(1, message))
