@@ -40,9 +40,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg libegl1 libgl1 libgbm1 libnss3 libasound2t64 \
             libxkbfile1 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
-      - name: Install FFmpeg on macOS
-        if: runner.os == 'macOS'
+      - name: Install FFmpeg on Apple Silicon
+        if: matrix.platform == 'macos-arm64'
         run: brew install ffmpeg
+      - name: Install FFmpeg on Intel macOS
+        if: matrix.platform == 'macos-x64'
+        run: |
+          # Homebrew does not provide an Intel bottle for current FFmpeg.
+          bin="$RUNNER_TEMP/ffmpeg"
+          mkdir -p "$bin"
+          cd "$bin"
+          curl -fLsS --retry 3 -O https://evermeet.cx/ffmpeg/ffmpeg-9.1.zip \
+            -O https://evermeet.cx/ffmpeg/ffprobe-9.1.zip
+          shasum -a 256 -c <<'SHA256'
+          9962f7b3c01af9ac89673c91df9ef998343a280ac0857c295e2d2a301820598a  ffmpeg-9.1.zip
+          fe81b028c213d6387a5c6b315692b3ceddcd31eb6dae55bbcae257a862573918  ffprobe-9.1.zip
+          SHA256
+          unzip -q ffmpeg-9.1.zip ffmpeg
+          unzip -q ffprobe-9.1.zip ffprobe
+          printf '%s\n' "$bin" >> "$GITHUB_PATH"
       - name: Install FFmpeg on Windows
         if: runner.os == 'Windows'
         run: choco install ffmpeg --yes --no-progress
