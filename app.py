@@ -38,10 +38,13 @@ def quiet_media_log():
 def main():
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     app = QApplication(sys.argv)
-    from livebarn import Browser
-    from downloads import BlockDownloads
     app.setApplicationName("livebarn-dl")
     app.setWindowIcon(QIcon(str(Path(__file__).with_name("assets") / "logo.png")))
+    if sys.argv[1:] == ["--check-build"]:
+        from build_check import check_build
+        return check_build(app)
+    from livebarn import Browser
+    from downloads import BlockDownloads
     browser = Browser()
     engine = QQmlApplicationEngine()
     window = None
