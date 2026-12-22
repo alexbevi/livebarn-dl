@@ -20,21 +20,21 @@ Button {
     ToolTip.delay: 500
 
     background: Rectangle {
-        implicitHeight: 36
-        radius: 7
+        implicitHeight: 34
+        radius: 10
         color: {
             if (!control.enabled) return control.primary ? "#23323b" : "#19222d"
-            if (control.primary) return control.down ? "#4fc6a3" : control.hovered ? "#a4f5da" : "#72ebc4"
-            if (control.down) return "#324456"
-            if (control.highlighted) return "#1d4039"
-            if (control.hovered) return "#263646"
-            return control.flat ? "transparent" : "#1d2936"
+            if (control.primary) return control.down ? "#4fc6a3" : control.hovered ? "#a4f5da" : "#59e3d0"
+            if (control.down) return "#1b3d50"
+            if (control.highlighted) return "#12413f"
+            if (control.hovered) return "#173544"
+            return control.flat ? "transparent" : "#102635"
         }
         border.color: {
-            if (control.visualFocus) return "#72ebc4"
-            if (control.highlighted && control.enabled && !control.primary) return "#427769"
+            if (control.visualFocus) return "#59e3d0"
+            if (control.highlighted && control.enabled && !control.primary) return "#398780"
             if (control.flat || (control.primary && control.enabled)) return "transparent"
-            return "#2d3c4c"
+            return "#244456"
         }
     }
 

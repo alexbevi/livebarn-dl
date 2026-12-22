@@ -24,7 +24,7 @@ Sign in through LiveBarn. livebarn-dl checks the saved session on startup. You c
 
 ## Cut a clip
 
-Use **Find venue** to choose a rink, date, half-hour and camera. Click a block to switch recordings or use **+30 min** to extend the timeline.
+Use **Find venue** to choose a rink, date, half-hour and camera. Click a time above the timeline to open that half-hour, click the track to seek, or use **+30 min** to extend the timeline.
 
 - **I** and **O** set the start and end. Drag either mark to adjust it.
 - **Space** plays or pauses. **Left/Right** skips ten seconds. Hold **Shift** for one-second steps.

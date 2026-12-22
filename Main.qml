@@ -22,12 +22,12 @@ ApplicationWindow {
     minimumWidth: 760
     minimumHeight: 560
     title: "livebarn-dl"
-    color: "#101720"
+    color: "#0b1620"
     palette.windowText: "#eff4fc"
     palette.text: "#eff4fc"
     palette.buttonText: "#eff4fc"
     palette.button: "#273442"
-    palette.highlight: "#72ebc4"
+    palette.highlight: "#59e3d0"
     palette.highlightedText: "#112c24"
     font.pixelSize: 14
     SavedClip { id: clip; clock: root.clock }
@@ -459,7 +459,7 @@ ApplicationWindow {
         modal: true
         focus: true
         closePolicy: Popup.NoAutoClose
-        background: Rectangle { color: "#171f29"; radius: 16; border.color: "#344353" }
+        background: Rectangle { color: "#102635"; radius: 16; border.color: "#344353" }
         padding: 22
         ColumnLayout {
             width: parent.width
@@ -490,7 +490,7 @@ ApplicationWindow {
                 visible: root.busy
                 Layout.fillWidth: true
                 implicitHeight: progressCard.implicitHeight + 28
-                color: "#101720"
+                color: "#0b1620"
                 radius: 10
                 border.color: "#283646"
                 ColumnLayout {
@@ -508,7 +508,7 @@ ApplicationWindow {
                         Label {
                             objectName: "overallPercent"
                             text: root.overallProgress < 0 ? "Preparing…" : root.overallPercent + "%"
-                            color: "#72ebc4"
+                            color: "#59e3d0"
                             font.bold: true
                             font.pixelSize: 18
                         }
@@ -518,13 +518,13 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         value: Math.max(0, root.overallProgress)
                         Accessible.name: "Overall export progress"
-                        background: Rectangle { implicitHeight: 7; radius: 4; color: "#293849" }
+                        background: Rectangle { implicitHeight: 7; radius: 4; color: "#244456" }
                         contentItem: Item {
                             Rectangle {
                                 width: parent.width * overallBar.visualPosition
                                 height: parent.height
                                 radius: 4
-                                color: "#72ebc4"
+                                color: "#59e3d0"
                             }
                         }
                     }
@@ -548,7 +548,7 @@ ApplicationWindow {
                             objectName: "transferSpeed"
                             visible: root.transferRate >= 0
                             text: root.rateText()
-                            color: "#72ebc4"
+                            color: "#59e3d0"
                             font.pixelSize: 13
                             Accessible.name: "Approximate download rate"
                         }
@@ -623,21 +623,21 @@ ApplicationWindow {
     }
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 20
-        spacing: 14
+        anchors.margins: 16
+        spacing: 9
         RowLayout {
             RowLayout {
                 spacing: 8
                 Image {
                     objectName: "headerLogo"
                     source: "assets/logo.png"
-                    Layout.preferredWidth: 36
-                    Layout.preferredHeight: 36
+                    Layout.preferredWidth: 28
+                    Layout.preferredHeight: 28
                     sourceSize.width: 72
                     sourceSize.height: 72
                     fillMode: Image.PreserveAspectFit
                 }
-                Label { text: "livebarn-dl"; font.bold: true; font.pixelSize: 20; color: "#72ebc4" }
+                Label { text: "livebarn-dl"; font.bold: true; font.pixelSize: 17; color: "#edf8ff" }
             }
             Item { Layout.fillWidth: true }
             RinkButton {
@@ -647,19 +647,26 @@ ApplicationWindow {
                 onClicked: { root.openLocal(root.downloaded); root.downloaded = "" }
             }
             RinkButton { glyph: "search"; text: "Find venue…"; enabled: !root.busy; onClicked: picker.open() }
-            RinkButton { glyph: "external"; text: "LiveBarn…"; onClicked: root.browseRequested() }
-            RinkButton { glyph: "file"; text: "Open recording…"; enabled: !root.busy; onClicked: openFile.open() }
+            RinkButton { flat: true; glyph: "external"; text: "LiveBarn…"; onClicked: root.browseRequested() }
+            RinkButton { flat: true; glyph: "file"; text: "Open recording…"; enabled: !root.busy; onClicked: openFile.open() }
         }
         RowLayout {
-            visible: !!root.online
-            spacing: 12
+            visible: root.grouped
+            spacing: 8
             Label {
+                visible: !!root.online
                 text: root.online?.venue ?? ""
+                font.weight: Font.DemiBold
+                ToolTip.visible: venueHover.hovered
+                ToolTip.text: text + " · " + (root.online?.zone ?? "")
+                ToolTip.delay: 500
+                HoverHandler { id: venueHover }
                 elide: Text.ElideRight
-                Layout.maximumWidth: root.width * 0.36
+                Layout.fillWidth: true
             }
             ComboBox {
                 id: rink
+                visible: !!root.online
                 objectName: "previewRink"
                 indicator: Label {
                     text: "▾"
@@ -677,12 +684,12 @@ ApplicationWindow {
                 ToolTip.text: displayText
                 ToolTip.delay: 500
                 enabled: !root.busy && count > 1
-                Layout.preferredWidth: 206
+                Layout.preferredWidth: root.width < 900 ? 144 : 182
                 background: Rectangle {
                     implicitHeight: 36
-                    radius: 7
-                    color: rink.down ? "#324456" : "#1d2936"
-                    border.color: rink.visualFocus ? "#72ebc4" : "#2d3c4c"
+                    radius: 10
+                    color: rink.down ? "#1b3d50" : "#102635"
+                    border.color: rink.visualFocus ? "#59e3d0" : "#244456"
                 }
                 contentItem: Label {
                     leftPadding: 10
@@ -703,12 +710,8 @@ ApplicationWindow {
                         root.changeRecording(model[index], root.blocks[root.block].date)
                 }
             }
-            Label { text: (root.online?.zone ?? "") + "   ·   Preview"; color: "#c1cfdd" }
-            Item { Layout.fillWidth: true }
-        }
-        RowLayout {
-            visible: root.grouped
             Label { visible: !root.online; text: root.blocks[root.block]?.date ?? "" }
+            Item { visible: !root.online; Layout.fillWidth: true }
             RecordingDate {
                 id: previewDate
                 objectName: "previewDate"
@@ -727,39 +730,13 @@ ApplicationWindow {
                     onClicked: { root.camera = modelData; root.openBlock(root.block, root.pieceTimeline ? root.blockPosition : player.position) }
                 }
             }
-            ListView {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                orientation: ListView.Horizontal
-                clip: true
-                spacing: 6
-                model: root.blocks
-                currentIndex: root.block
-                onCountChanged: if (root.online && count > 4) positionViewAtEnd()
-                delegate: RinkButton {
-                    required property var modelData
-                    required property int index
-                    width: 108
-                    height: 36
-                    text: modelData.time + (root.issue(index) ? " · gap"
-                        : index === root.first ? " · in" : index === root.last ? " · out"
-                        : root.marked && index > root.first && index < root.last ? " · full" : "")
-                    enabled: !root.online || modelData.instant != null
-                    highlighted: index === root.block
-                    onClicked: root.openBlock(index)
-                }
-            }
-            RinkButton {
-                visible: !!root.online
-                glyph: "plus"; text: "+30 min"
-                onClicked: root.extendRequested()
-            }
         }
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: "#080c11"
-            radius: 10
+            Layout.minimumHeight: 100
+            color: "#060e15"
+            radius: 12
             VideoOutput { id: video; anchors.fill: parent }
             Label {
                 anchors.centerIn: parent
@@ -783,12 +760,12 @@ ApplicationWindow {
                     width: scrubber.availableWidth
                     implicitHeight: 5
                     radius: 3
-                    color: "#293849"
+                    color: "#244456"
                     Rectangle {
                         width: parent.width * scrubber.visualPosition
                         height: parent.height
                         radius: parent.radius
-                        color: "#72ebc4"
+                        color: "#59e3d0"
                     }
                 }
                 handle: Rectangle {
@@ -798,7 +775,7 @@ ApplicationWindow {
                     implicitHeight: 14
                     radius: 7
                     color: scrubber.pressed ? "#b7f9e5" : "#eff4fc"
-                    border.color: scrubber.visualFocus ? "#72ebc4" : "#314356"
+                    border.color: scrubber.visualFocus ? "#59e3d0" : "#314356"
                 }
                 function seek() {
                     const target = Math.round(valueAt(position))
@@ -812,107 +789,167 @@ ApplicationWindow {
                 onPressedChanged: if (!live && !pressed) seek()
             }
             Label { text: root.clock(root.pieceTimeline ? root.blockMs : player.duration) }
-            Label { visible: root.grouped; text: "Venue   " + root.stamp(root.positionMs); color: "#72ebc4" }
+            Label { visible: root.grouped; text: "Venue   " + root.stamp(root.positionMs); color: "#59e3d0" }
         }
-        Rectangle {
+        RowLayout {
             visible: root.grouped
+            enabled: !root.busy
             Layout.fillWidth: true
-            id: timeline
-            objectName: "timeline"
-            implicitHeight: 20
-            radius: 3
-            color: "#26323f"
-            Rectangle {
-                visible: root.marked
-                x: parent.width * root.startMs / Math.max(1, root.totalMs)
-                width: parent.width * (root.endMs - root.startMs) / Math.max(1, root.totalMs)
-                height: parent.height
-                color: "#388876"
-                radius: 3
-            }
-            Repeater {
-                model: root.blocks.length
+            spacing: 8
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 5
+                Item {
+                    id: blockLabels
+                    Layout.fillWidth: true
+                    implicitHeight: 28
+                    Repeater {
+                        model: root.blocks
+                        delegate: Button {
+                            id: slot
+                            required property var modelData
+                            required property int index
+                            readonly property bool active: index === root.block
+                            readonly property bool hasGap: !!root.issue(index)
+                            readonly property real slotWidth: blockLabels.width / Math.max(1, root.blocks.length)
+                            objectName: "recordingBlock" + index
+                            x: index * slotWidth
+                            width: slotWidth
+                            height: blockLabels.height
+                            text: modelData.time
+                            Accessible.name: text + (hasGap ? ", recording gap" : "") + (active ? ", current block" : "")
+                            enabled: !root.online || modelData.instant != null
+                            hoverEnabled: true
+                            ToolTip.visible: hovered && (width < 58 || hasGap)
+                            ToolTip.text: Accessible.name
+                            ToolTip.delay: 500
+                            onClicked: root.openBlock(index)
+                            background: Rectangle {
+                                anchors.fill: parent
+                                anchors.rightMargin: 2
+                                radius: 6
+                                color: slot.active ? "#164453" : slot.hovered ? "#1b3d50" : "#102635"
+                                border.color: slot.visualFocus ? "#59e3d0" : "transparent"
+                            }
+                            contentItem: Label {
+                                visible: slot.width >= 42
+                                text: slot.text
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                color: !slot.enabled ? "#8396a3" : slot.hasGap ? "#ffc08f" : slot.active ? "#83f1dd" : "#c4deec"
+                            }
+                        }
+                    }
+                }
                 Rectangle {
-                    required property int index
-                    readonly property real slotWidth: parent.width / Math.max(1, root.blocks.length)
-                    readonly property bool unavailable: !!root.issue(index)
-                    x: index * slotWidth
-                    width: unavailable ? slotWidth : 2
-                    height: parent.height
-                    color: unavailable ? "#92623e" : "#12171e"
-                }
-            }
-            Repeater {
-                model: root.recordingGaps
-                Rectangle {
-                    required property var modelData
-                    x: parent.width * modelData.start / Math.max(1, root.totalMs)
-                    width: Math.max(1, parent.width * modelData.duration / Math.max(1, root.totalMs))
-                    height: parent.height
-                    color: "#b67542"
-                }
-            }
-            Rectangle {
-                x: parent.width * root.positionMs / Math.max(1, root.totalMs)
-                width: 2
-                height: parent.height
-                color: "white"
-            }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: mouse => {
-                    const ms = Math.min(root.totalMs - 1, Math.floor(mouse.x / width * root.totalMs))
-                    root.openBlock(Math.floor(ms / root.blockMs), ms % root.blockMs)
-                }
-            }
-            Repeater {
-                model: 2
-                delegate: Rectangle {
-                    id: handle
-                    required property int index
-                    readonly property bool start: index === 0
-                    readonly property int time: start ? root.startMs : root.endMs
-                    visible: time >= 0
-                    width: 14
-                    height: parent.height + 6
-                    y: -3
-                    x: timeline.width * time / Math.max(1, root.totalMs) - (start ? width : 0)
+                    Layout.fillWidth: true
+                    id: timeline
+                    objectName: "timeline"
+                    implicitHeight: 22
                     radius: 3
-                    color: grip.pressed ? "white" : "#72ebc4"
+                    color: "#1a3443"
                     Rectangle {
-                        anchors.centerIn: parent
+                        visible: root.marked
+                        x: parent.width * root.startMs / Math.max(1, root.totalMs)
+                        width: parent.width * (root.endMs - root.startMs) / Math.max(1, root.totalMs)
+                        height: parent.height
+                        color: "#236c68"
+                        radius: 3
+                    }
+                    Repeater {
+                        model: root.blocks.length
+                        Rectangle {
+                            required property int index
+                            readonly property real slotWidth: parent.width / Math.max(1, root.blocks.length)
+                            readonly property bool unavailable: !!root.issue(index)
+                            x: index * slotWidth
+                            width: unavailable ? slotWidth : 2
+                            height: parent.height
+                            color: unavailable ? "#92623e" : "#12171e"
+                        }
+                    }
+                    Repeater {
+                        model: root.recordingGaps
+                        Rectangle {
+                            required property var modelData
+                            x: parent.width * modelData.start / Math.max(1, root.totalMs)
+                            width: Math.max(1, parent.width * modelData.duration / Math.max(1, root.totalMs))
+                            height: parent.height
+                            color: "#b67542"
+                        }
+                    }
+                    Rectangle {
+                        x: parent.width * root.positionMs / Math.max(1, root.totalMs)
                         width: 2
-                        height: 12
-                        color: "#112c24"
+                        height: parent.height
+                        color: "white"
                     }
                     MouseArea {
-                        id: grip
                         anchors.fill: parent
-                        cursorShape: Qt.SizeHorCursor
-                        property real grabOffset
-                        onPressed: mouse => {
-                            grabOffset = mouse.x - (handle.start ? width : 0)
-                            root.preview = false
-                            player.pause()
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: mouse => {
+                            const ms = Math.min(root.totalMs - 1, Math.floor(mouse.x / width * root.totalMs))
+                            root.openBlock(Math.floor(ms / root.blockMs), ms % root.blockMs)
                         }
-                        onPositionChanged: mouse => {
-                            if (!pressed) return
-                            const x = mapToItem(timeline, mouse.x, 0).x - grabOffset
-                            const scale = root.totalMs / timeline.width
-                            const boundary = Math.round(x * scale / root.blockMs) * root.blockMs
-                            const ms = Math.abs(x - boundary / scale) <= 3 ? boundary : Math.round(x * scale)
-                            if (handle.start)
-                                root.startMs = Math.max(0, Math.min(ms, (root.endMs < 0 ? root.totalMs : root.endMs) - 1))
-                            else
-                                root.endMs = Math.min(root.totalMs, Math.max(ms, Math.max(root.startMs, 0) + 1))
-                        }
-                        onReleased: {
-                            if (!root.canPreview) return
-                            root.playRange(handle.start ? root.startMs : Math.max(root.startMs, root.endMs - 5000))
+                    }
+                    Repeater {
+                        model: 2
+                        delegate: Rectangle {
+                            id: handle
+                            required property int index
+                            readonly property bool start: index === 0
+                            readonly property int time: start ? root.startMs : root.endMs
+                            visible: time >= 0
+                            width: 14
+                            height: parent.height + 6
+                            y: -3
+                            x: timeline.width * time / Math.max(1, root.totalMs) - (start ? width : 0)
+                            radius: 3
+                            color: grip.pressed ? "white" : "#59e3d0"
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 2
+                                height: 12
+                                color: "#112c24"
+                            }
+                            MouseArea {
+                                id: grip
+                                anchors.fill: parent
+                                cursorShape: Qt.SizeHorCursor
+                                property real grabOffset
+                                onPressed: mouse => {
+                                    grabOffset = mouse.x - (handle.start ? width : 0)
+                                    root.preview = false
+                                    player.pause()
+                                }
+                                onPositionChanged: mouse => {
+                                    if (!pressed) return
+                                    const x = mapToItem(timeline, mouse.x, 0).x - grabOffset
+                                    const scale = root.totalMs / timeline.width
+                                    const boundary = Math.round(x * scale / root.blockMs) * root.blockMs
+                                    const ms = Math.abs(x - boundary / scale) <= 3 ? boundary : Math.round(x * scale)
+                                    if (handle.start)
+                                        root.startMs = Math.max(0, Math.min(ms, (root.endMs < 0 ? root.totalMs : root.endMs) - 1))
+                                    else
+                                        root.endMs = Math.min(root.totalMs, Math.max(ms, Math.max(root.startMs, 0) + 1))
+                                }
+                                onReleased: {
+                                    if (!root.canPreview) return
+                                    root.playRange(handle.start ? root.startMs : Math.max(root.startMs, root.endMs - 5000))
+                                }
+                            }
                         }
                     }
                 }
+            }
+            RinkButton {
+                visible: !!root.online
+                Layout.alignment: Qt.AlignTop
+                flat: true
+                glyph: "plus"; text: "+30 min"
+                onClicked: root.extendRequested()
             }
         }
         Label {
@@ -935,7 +972,7 @@ ApplicationWindow {
             RinkButton { enabled: root.canMark; glyph: "end"; text: "Set end"; shortcutHint: "Set end (O)"; onClicked: root.markEnd() }
             Label { text: root.endMs < 0 ? "--:--:--" : root.stamp(root.endMs) }
             Item { Layout.fillWidth: true }
-            Label { visible: root.marked; text: root.clock(root.selectedDuration); color: "#72ebc4" }
+            Label { visible: root.marked; text: root.clock(root.selectedDuration); color: "#59e3d0" }
             RinkButton {
                 readonly property bool hasExport: root.saved.toString() !== ""
                 glyph: "play"
