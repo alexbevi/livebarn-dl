@@ -42,7 +42,7 @@ Choose **Export MP4** to save. **Show details** lists the chunks, block checks a
 
 ### Set the start and end
 
-![Recording preview with the start and end marked on the timeline](assets/clip-selection.png)
+![Recording preview with half-hour buttons and start and end marks on the timeline](assets/clip-selection.png)
 
 ### Export the MP4
 
